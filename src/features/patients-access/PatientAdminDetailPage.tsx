@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { formatDateGmt6, formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { LockIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
+import type { ClinicalStudyDocument } from '../../domain/types.ts'
 import { canCreatePreparation } from '../../guards/clinicalFlow.ts'
 import {
   evaluateObjectAccess,
@@ -11,6 +12,11 @@ import {
   isInAuxiliaryOrdinaryScope,
 } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import {
+  DocumentsApiError,
+  createDocumentsClient,
+  mapStudyDocumentDtoToDomain,
+} from '../../services/documentsClient.ts'
 
 type DetailModal =
   | { type: 'editAdmin' }
@@ -25,6 +31,8 @@ export function PatientAdminDetailPage() {
   const {
     currentUser,
     currentTenant,
+    authMode,
+    documentsApiUrl,
     patients,
     records,
     accounts,
@@ -38,6 +46,7 @@ export function PatientAdminDetailPage() {
     uploadStudyPdf,
   } = useMockStore()
 
+  const [documentsClient] = useState(() => createDocumentsClient(documentsApiUrl))
   const [modal, setModal] = useState<DetailModal>(null)
   const [banner, setBanner] = useState<{ tone: 'positive' | 'critical'; text: string } | null>(null)
 
@@ -55,23 +64,73 @@ export function PatientAdminDetailPage() {
   const [studyFileName, setStudyFileName] = useState('')
   const [studyMimeType, setStudyMimeType] = useState('')
   const [studySizeKb, setStudySizeKb] = useState(0)
+  const [selectedStudyFile, setSelectedStudyFile] = useState<File | null>(null)
   const [studyNote, setStudyNote] = useState('')
-
-  if (!currentUser || !currentTenant) return null
+  const [studySubmitting, setStudySubmitting] = useState(false)
+  const [docsRefreshKey, setDocsRefreshKey] = useState(0)
+  const [liveOwnStudies, setLiveOwnStudies] = useState<{
+    key: string
+    items: ClinicalStudyDocument[]
+    error: string | null
+  } | null>(null)
 
   const nowIso = nowGmt6Iso()
-  const patient = patients.find((p) => p.id === id && p.tenantId === currentTenant.id)
+  const patient = currentTenant
+    ? patients.find((p) => p.id === id && p.tenantId === currentTenant.id)
+    : undefined
   const record = patient ? records.find((r) => r.patientId === patient.id) : undefined
 
-  const readAccess = evaluateObjectAccess({
-    actor: currentUser,
-    tenant: currentTenant,
-    patient,
-    record,
-    operation: 'PATIENT_ADMIN_READ',
-    grants,
-    nowIsoGmt6: nowIso,
-  })
+  const readAccess =
+    currentUser && currentTenant
+      ? evaluateObjectAccess({
+          actor: currentUser,
+          tenant: currentTenant,
+          patient,
+          record,
+          operation: 'PATIENT_ADMIN_READ',
+          grants,
+          nowIsoGmt6: nowIso,
+        })
+      : { allowed: false as const, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
+
+  const isLive = authMode === 'identity'
+  const liveDocsKey =
+    isLive && readAccess.allowed && currentUser?.role === 'AUXILIAR' && currentTenant && record
+      ? `${currentTenant.id}:${currentUser.id}:${record.id}:${docsRefreshKey}`
+      : ''
+
+  useEffect(() => {
+    if (!liveDocsKey || !record) return
+    let cancelled = false
+
+    void documentsClient
+      .listDocuments({ recordId: record.id })
+      .then((res) => {
+        if (cancelled) return
+        setLiveOwnStudies({
+          key: liveDocsKey,
+          items: res.items.map(mapStudyDocumentDtoToDomain),
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLiveOwnStudies({
+          key: liveDocsKey,
+          items: [],
+          error:
+            err instanceof DocumentsApiError
+              ? err.problem.message
+              : `No fue posible consultar tus estudios en ${documentsApiUrl}.`,
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [documentsApiUrl, documentsClient, liveDocsKey, record])
+
+  if (!currentUser || !currentTenant) return null
 
   if (!readAccess.allowed || !patient || !record) {
     return (
@@ -170,9 +229,11 @@ export function PatientAdminDetailPage() {
         getActiveGrantForOperation(currentUser, patient.id, 'UPLOAD_STUDY_PDF', grants, nowIso),
       ))
 
-  const ownUploadedStudies = studies.filter(
-    (s) => s.recordId === record.id && s.uploadedByAccountId === currentUser.id,
-  )
+  const activeLiveOwnStudies =
+    isLive && liveOwnStudies && liveOwnStudies.key === liveDocsKey ? liveOwnStudies : null
+  const ownUploadedStudies = isLive
+    ? (activeLiveOwnStudies?.items ?? [])
+    : studies.filter((s) => s.recordId === record.id && s.uploadedByAccountId === currentUser.id)
 
   const activeSpecialists = accounts.filter(
     (a) => a.tenantId === currentTenant.id && a.role === 'ESPECIALISTA' && a.active,
@@ -286,14 +347,50 @@ export function PatientAdminDetailPage() {
     setStudyFileName('')
     setStudyMimeType('')
     setStudySizeKb(0)
+    setSelectedStudyFile(null)
     setStudyNote('')
     setModalError(null)
     setModal({ type: 'uploadStudy' })
   }
 
-  const handleUploadStudySubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleUploadStudySubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setModalError(null)
+    if (isLive) {
+      if (!selectedStudyFile) {
+        setModalError('Debes seleccionar un archivo PDF válido (CU-04 A1).')
+        return
+      }
+      setStudySubmitting(true)
+      try {
+        await documentsClient.uploadDocument({
+          patientId: patient.id,
+          recordId: record.id,
+          encounterId: null,
+          title: studyTitle,
+          previewNote: studyNote,
+          file: selectedStudyFile,
+          fileName: selectedStudyFile.name,
+        })
+        setModal(null)
+        setSelectedStudyFile(null)
+        setDocsRefreshKey((k) => k + 1)
+        setBanner({
+          tone: 'positive',
+          text: `Estudio PDF "${studyTitle || studyFileName}" cargado en saas-documents sin exponer el Espacio Clínico.`,
+        })
+      } catch (err) {
+        setModalError(
+          err instanceof DocumentsApiError
+            ? err.problem.message
+            : 'No fue posible cargar el estudio PDF en saas-documents.',
+        )
+      } finally {
+        setStudySubmitting(false)
+      }
+      return
+    }
+
     const decision = uploadStudyPdf({
       patientId: patient.id,
       recordId: record.id,
@@ -935,7 +1032,11 @@ export function PatientAdminDetailPage() {
               accept="application/pdf,.pdf"
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (!file) return
+                if (!file) {
+                  setSelectedStudyFile(null)
+                  return
+                }
+                setSelectedStudyFile(file)
                 setStudyFileName(file.name)
                 setStudyMimeType(file.type)
                 setStudySizeKb(Math.max(1, Math.round(file.size / 1024)))
@@ -985,9 +1086,10 @@ export function PatientAdminDetailPage() {
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover"
+              disabled={studySubmitting}
+              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
             >
-              Subir estudio PDF
+              {studySubmitting ? 'Subiendo PDF...' : 'Subir estudio PDF'}
             </button>
           </div>
         </form>

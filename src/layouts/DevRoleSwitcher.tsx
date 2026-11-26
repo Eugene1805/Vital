@@ -119,13 +119,15 @@ export function DevRoleSwitcher() {
                   type="button"
                   onClick={() => {
                     setAuthMode('identity')
-                    setStatusMessage('Modo cambiado a APIs reales (.NET 10: Identity, Agenda y Billing).')
+                    setStatusMessage(
+                      'Modo cambiado a APIs reales (.NET 10: Identity, Agenda, Billing y Documents).',
+                    )
                   }}
                   className={`rounded px-2 py-1 text-xs font-semibold ${
                     authMode === 'identity' ? 'bg-teal-600 text-white' : 'text-slate-300'
                   }`}
                 >
-                  Identity + Agenda + Billing API
+                  Identity + APIs .NET
                 </button>
               </div>
             </div>

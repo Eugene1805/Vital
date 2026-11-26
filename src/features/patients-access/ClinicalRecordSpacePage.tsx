@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { formatDateGmt6, formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { LockIcon, RxIcon } from '../../design-system/Icons.tsx'
@@ -13,6 +13,11 @@ import type {
 } from '../../domain/types.ts'
 import { evaluateObjectAccess } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import {
+  DocumentsApiError,
+  createDocumentsClient,
+  mapStudyDocumentDtoToDomain,
+} from '../../services/documentsClient.ts'
 
 type ClinicalTabKey = 'history' | 'encounters' | 'clinical-history' | 'studies-rx'
 
@@ -51,6 +56,8 @@ export function ClinicalRecordSpacePage() {
   const {
     currentUser,
     currentTenant,
+    authMode,
+    documentsApiUrl,
     patients,
     records,
     grants,
@@ -65,9 +72,11 @@ export function ClinicalRecordSpacePage() {
     cancelPrescription,
   } = useMockStore()
 
+  const [documentsClient] = useState(() => createDocumentsClient(documentsApiUrl))
   const [activeTab, setActiveTab] = useState<ClinicalTabKey>('history')
   const [specialtyFilter, setSpecialtyFilter] = useState('ALL')
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const studyFileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [banner, setBanner] = useState<{ tone: 'positive' | 'critical'; text: string } | null>(null)
 
@@ -83,30 +92,126 @@ export function ClinicalRecordSpacePage() {
   const [studyFileName, setStudyFileName] = useState('')
   const [studyMimeType, setStudyMimeType] = useState('')
   const [studySizeKb, setStudySizeKb] = useState(0)
+  const [selectedStudyFile, setSelectedStudyFile] = useState<File | null>(null)
   const [studyNote, setStudyNote] = useState('')
   const [studyError, setStudyError] = useState<string | null>(null)
+  const [studySubmitting, setStudySubmitting] = useState(false)
+  const [docsRefreshKey, setDocsRefreshKey] = useState(0)
+  const [liveStudiesState, setLiveStudiesState] = useState<{
+    key: string
+    items: ClinicalStudyDocument[]
+    error: string | null
+  } | null>(null)
   const [previewStudy, setPreviewStudy] = useState<ClinicalStudyDocument | null>(null)
+  const [previewPdfState, setPreviewPdfState] = useState<{
+    studyId: string
+    url: string | null
+    error: string | null
+  } | null>(null)
 
   const [previewRx, setPreviewRx] = useState<Prescription | null>(null)
   const [cancelTargetRx, setCancelTargetRx] = useState<Prescription | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelError, setCancelError] = useState<string | null>(null)
 
-  if (!currentUser || !currentTenant) return null
-
   const nowIso = nowGmt6Iso()
-  const record = records.find((r) => r.id === id && r.tenantId === currentTenant.id)
+  const record = currentTenant
+    ? records.find((r) => r.id === id && r.tenantId === currentTenant.id)
+    : undefined
   const patient = record ? patients.find((p) => p.id === record.patientId) : undefined
 
-  const access = evaluateObjectAccess({
-    actor: currentUser,
-    tenant: currentTenant,
-    patient,
-    record,
-    operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6: nowIso,
-  })
+  const access =
+    currentUser && currentTenant
+      ? evaluateObjectAccess({
+          actor: currentUser,
+          tenant: currentTenant,
+          patient,
+          record,
+          operation: 'CLINICAL_RECORD_READ',
+          grants,
+          nowIsoGmt6: nowIso,
+        })
+      : { allowed: false as const, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
+
+  const isLive = authMode === 'identity'
+  const liveDocsKey =
+    isLive && access.allowed && currentTenant && record
+      ? `${currentTenant.id}:${record.id}:${docsRefreshKey}`
+      : ''
+
+  useEffect(() => {
+    if (!liveDocsKey || !record) return
+    let cancelled = false
+
+    void documentsClient
+      .listDocuments({ recordId: record.id })
+      .then((res) => {
+        if (cancelled) return
+        setLiveStudiesState({
+          key: liveDocsKey,
+          items: res.items.map(mapStudyDocumentDtoToDomain),
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLiveStudiesState({
+          key: liveDocsKey,
+          items: [],
+          error:
+            err instanceof DocumentsApiError
+              ? err.problem.message
+              : `No fue posible consultar saas-documents en ${documentsApiUrl}.`,
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [documentsApiUrl, documentsClient, liveDocsKey, record])
+
+  const livePreviewStudyId = isLive && access.allowed && previewStudy ? previewStudy.id : ''
+  useEffect(() => {
+    if (!livePreviewStudyId) return
+    let cancelled = false
+    let objectUrlToRevoke: string | null = null
+
+    void documentsClient
+      .downloadDocumentBlob(livePreviewStudyId)
+      .then((downloaded) => {
+        const createdUrl = URL.createObjectURL(downloaded.blob)
+        if (cancelled) {
+          URL.revokeObjectURL(createdUrl)
+          return
+        }
+        objectUrlToRevoke = createdUrl
+        setPreviewPdfState({
+          studyId: livePreviewStudyId,
+          url: createdUrl,
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setPreviewPdfState({
+          studyId: livePreviewStudyId,
+          url: null,
+          error:
+            err instanceof DocumentsApiError
+              ? err.problem.message
+              : 'No fue posible descargar el contenido PDF desde saas-documents.',
+        })
+      })
+
+    return () => {
+      cancelled = true
+      if (objectUrlToRevoke) {
+        URL.revokeObjectURL(objectUrlToRevoke)
+      }
+    }
+  }, [documentsClient, livePreviewStudyId])
+
+  if (!currentUser || !currentTenant) return null
 
   if (!access.allowed || !record || !patient) {
     return (
@@ -168,9 +273,12 @@ export function ClinicalRecordSpacePage() {
     .filter((h) => h.recordId === record.id && h.tenantId === currentTenant.id)
     .sort((a, b) => b.recordedAtGmt6.localeCompare(a.recordedAtGmt6))
 
-  const recordStudies = studies
-    .filter((s) => s.recordId === record.id && s.tenantId === currentTenant.id)
-    .sort((a, b) => b.uploadedAtGmt6.localeCompare(a.uploadedAtGmt6))
+  const activeLiveDocs =
+    isLive && liveStudiesState && liveStudiesState.key === liveDocsKey ? liveStudiesState : null
+  const recordStudies = (isLive && activeLiveDocs
+    ? activeLiveDocs.items
+    : studies.filter((s) => s.recordId === record.id && s.tenantId === currentTenant.id)
+  ).sort((a, b) => b.uploadedAtGmt6.localeCompare(a.uploadedAtGmt6))
 
   const recordPrescriptions = prescriptions
     .filter(
@@ -231,9 +339,51 @@ export function ClinicalRecordSpacePage() {
     })
   }
 
-  const handleUploadStudySubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleUploadStudySubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setStudyError(null)
+    if (isLive) {
+      if (!selectedStudyFile) {
+        setStudyError('Debes seleccionar un archivo PDF válido (CU-04 A1).')
+        return
+      }
+      setStudySubmitting(true)
+      try {
+        await documentsClient.uploadDocument({
+          patientId: patient.id,
+          recordId: record.id,
+          encounterId: null,
+          title: studyTitle,
+          previewNote: studyNote,
+          file: selectedStudyFile,
+          fileName: selectedStudyFile.name,
+        })
+        setStudyTitle('')
+        setStudyFileName('')
+        setStudyMimeType('')
+        setStudySizeKb(0)
+        setSelectedStudyFile(null)
+        setStudyNote('')
+        if (studyFileInputRef.current) {
+          studyFileInputRef.current.value = ''
+        }
+        setDocsRefreshKey((k) => k + 1)
+        setBanner({
+          tone: 'positive',
+          text: 'Estudio PDF cargado en saas-documents y vinculado al expediente (CU-04).',
+        })
+      } catch (err) {
+        setStudyError(
+          err instanceof DocumentsApiError
+            ? err.problem.message
+            : 'No fue posible cargar el estudio PDF en saas-documents.',
+        )
+      } finally {
+        setStudySubmitting(false)
+      }
+      return
+    }
+
     const res = uploadStudyPdf({
       patientId: patient.id,
       recordId: record.id,
@@ -252,6 +402,7 @@ export function ClinicalRecordSpacePage() {
     setStudyFileName('')
     setStudyMimeType('')
     setStudySizeKb(0)
+    setSelectedStudyFile(null)
     setStudyNote('')
     setBanner({ tone: 'positive', text: 'Estudio PDF cargado al expediente clínico (CU-04).' })
   }
@@ -749,7 +900,19 @@ export function ClinicalRecordSpacePage() {
 
             {/* Bloque CU-04: Carga y listado de estudios PDF */}
             <section className="space-y-4 rounded-md border border-divider bg-slate-50 p-4">
-              <h3 className="text-base font-bold text-ink">Estudios diagnósticos en PDF (CU-04)</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-ink">Estudios diagnósticos en PDF (CU-04)</h3>
+                {isLive ? (
+                  <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
+                    Conectado a saas-documents ({documentsApiUrl})
+                  </span>
+                ) : null}
+              </div>
+              {isLive && activeLiveDocs?.error ? (
+                <p role="alert" className="rounded-md border border-red-300 bg-critical-bg px-3 py-2 text-xs text-critical-ink">
+                  {activeLiveDocs.error}
+                </p>
+              ) : null}
               <form onSubmit={handleUploadStudySubmit} className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label htmlFor="clin-study-title" className="block text-xs font-semibold text-ink">
@@ -770,12 +933,17 @@ export function ClinicalRecordSpacePage() {
                     Archivo PDF (máx. 10 MB)
                   </label>
                   <input
+                    ref={studyFileInputRef}
                     id="clin-study-file"
                     type="file"
                     accept="application/pdf,.pdf"
                     onChange={(e) => {
                       const file = e.target.files?.[0]
-                      if (!file) return
+                      if (!file) {
+                        setSelectedStudyFile(null)
+                        return
+                      }
+                      setSelectedStudyFile(file)
                       setStudyFileName(file.name)
                       setStudyMimeType(file.type)
                       setStudySizeKb(Math.max(1, Math.round(file.size / 1024)))
@@ -810,9 +978,10 @@ export function ClinicalRecordSpacePage() {
                 <div className="sm:col-span-3 flex justify-end">
                   <button
                     type="submit"
-                    className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
+                    disabled={studySubmitting}
+                    className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-xs font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
                   >
-                    Cargar estudio PDF
+                    {studySubmitting ? 'Subiendo PDF...' : 'Cargar estudio PDF'}
                   </button>
                 </div>
               </form>
@@ -988,7 +1157,7 @@ export function ClinicalRecordSpacePage() {
         </form>
       </ModalDialog>
 
-      {/* Modal vista previa metadatos PDF CU-04 */}
+      {/* Modal vista previa metadatos y binario PDF CU-04 */}
       <ModalDialog
         open={Boolean(previewStudy)}
         title={previewStudy?.title ?? 'Vista previa de estudio PDF'}
@@ -1013,6 +1182,34 @@ export function ClinicalRecordSpacePage() {
                 {previewStudy.previewNote || 'Documento PDF disponible para visualización clínica.'}
               </p>
             </div>
+            {isLive ? (
+              previewPdfState?.studyId !== previewStudy.id ? (
+                <p className="rounded-md border border-divider bg-slate-50 p-3 text-xs text-ink-muted">
+                  Descargando binario PDF autenticado desde saas-documents...
+                </p>
+              ) : previewPdfState.error ? (
+                <p role="alert" className="rounded-md border border-red-300 bg-critical-bg p-3 text-xs text-critical-ink">
+                  {previewPdfState.error}
+                </p>
+              ) : previewPdfState.url ? (
+                <div className="space-y-2">
+                  <iframe
+                    src={previewPdfState.url}
+                    title={`Vista previa PDF ${previewStudy.title}`}
+                    className="h-80 w-full rounded-md border border-divider bg-white"
+                  />
+                  <div className="flex justify-end">
+                    <a
+                      href={previewPdfState.url}
+                      download={previewStudy.fileName}
+                      className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
+                    >
+                      Descargar PDF original
+                    </a>
+                  </div>
+                </div>
+              ) : null
+            ) : null}
             <div className="flex justify-end">
               <button
                 type="button"
