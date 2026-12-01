@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { LockIcon, RxIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
@@ -7,6 +7,17 @@ import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx
 import type { Prescription, PrescriptionItem } from '../../domain/types.ts'
 import { evaluateObjectAccess } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import {
+  PrescriptionApiError,
+  canResolvePrescriptionEncounterUuid,
+  createPrescriptionClient,
+  isPrescriptionUuid,
+  mapPrescriptionDtoToDomain,
+  toPrescriptionPatientUuid,
+  toPrescriptionRecordUuid,
+  type PrescriptionItemInputDto,
+} from '../../services/prescriptionClient.ts'
+import { PrescriptionHtmlPreviewPanel } from './PrescriptionHtmlPreviewPanel.tsx'
 
 function rxTone(status: Prescription['status']): BadgeTone {
   switch (status) {
@@ -27,10 +38,15 @@ function EncounterWorkspaceInner({
   encounterId: string | undefined
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const routeState = location.state as { duplicatedDraft?: Prescription } | null
+  const initialDraft = routeState?.duplicatedDraft
 
   const {
     currentUser,
     currentTenant,
+    authMode,
+    prescriptionApiUrl,
     patients,
     records,
     grants,
@@ -52,6 +68,8 @@ function EncounterWorkspaceInner({
     cancelPrescription,
   } = useMockStore()
 
+  const [prescriptionClient] = useState(() => createPrescriptionClient(prescriptionApiUrl))
+
   const existingEncounter = encounterId
     ? encounters.find((e) => e.id === encounterId && e.recordId === recordIdParam)
     : undefined
@@ -72,34 +90,108 @@ function EncounterWorkspaceInner({
   )
   const [indText, setIndText] = useState('')
 
-  const [editingRxId, setEditingRxId] = useState<string | null>(null)
-  const [rxMedication, setRxMedication] = useState('')
-  const [rxDose, setRxDose] = useState('')
-  const [rxFrequency, setRxFrequency] = useState('')
-  const [rxDuration, setRxDuration] = useState('')
-  const [rxInstructions, setRxInstructions] = useState('')
+  const [editingRxId, setEditingRxId] = useState<string | null>(() => initialDraft?.id ?? null)
+  const [editingFirstItemNotes, setEditingFirstItemNotes] = useState<string | undefined>(
+    () => initialDraft?.items[0]?.notes,
+  )
+  const [editingExtraItems, setEditingExtraItems] = useState<PrescriptionItem[]>(
+    () => initialDraft?.items.slice(1) ?? [],
+  )
+  const [rxMedication, setRxMedication] = useState(
+    () => initialDraft?.items[0]?.medication ?? '',
+  )
+  const [rxDose, setRxDose] = useState(() => initialDraft?.items[0]?.dose ?? '')
+  const [rxFrequency, setRxFrequency] = useState(() => initialDraft?.items[0]?.frequency ?? '')
+  const [rxDuration, setRxDuration] = useState(() => initialDraft?.items[0]?.duration ?? '')
+  const [rxInstructions, setRxInstructions] = useState(
+    () => initialDraft?.generalInstructions ?? '',
+  )
   const [rxError, setRxError] = useState<string | null>(null)
+  const [rxSubmitting, setRxSubmitting] = useState(false)
+  const [rxRefreshKey, setRxRefreshKey] = useState(0)
+  const [liveRxState, setLiveRxState] = useState<{
+    key: string
+    items: Prescription[]
+    error: string | null
+  } | null>(null)
 
   const [previewRx, setPreviewRx] = useState<Prescription | null>(null)
   const [cancelTargetRx, setCancelTargetRx] = useState<Prescription | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelError, setCancelError] = useState<string | null>(null)
-
-  if (!currentUser || !currentTenant) return null
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
 
   const nowIso = nowGmt6Iso()
-  const record = records.find((r) => r.id === recordIdParam && r.tenantId === currentTenant.id)
+  const record = currentTenant
+    ? records.find((r) => r.id === recordIdParam && r.tenantId === currentTenant.id)
+    : undefined
   const patient = record ? patients.find((p) => p.id === record.patientId) : undefined
 
-  const access = evaluateObjectAccess({
-    actor: currentUser,
-    tenant: currentTenant,
-    patient,
-    record,
-    operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6: nowIso,
-  })
+  const access =
+    currentUser && currentTenant
+      ? evaluateObjectAccess({
+          actor: currentUser,
+          tenant: currentTenant,
+          patient,
+          record,
+          operation: 'CLINICAL_RECORD_READ',
+          grants,
+          nowIsoGmt6: nowIso,
+        })
+      : { allowed: false as const, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
+
+  const isLive = authMode === 'identity'
+  const canUseLiveRx = Boolean(
+    isLive &&
+      access.allowed &&
+      currentTenant &&
+      record &&
+      patient &&
+      existingEncounter &&
+      canResolvePrescriptionEncounterUuid(existingEncounter.id) &&
+      isPrescriptionUuid(toPrescriptionRecordUuid(record.id)) &&
+      isPrescriptionUuid(toPrescriptionPatientUuid(patient.id)),
+  )
+  const liveRxKey =
+    canUseLiveRx && currentTenant && record && existingEncounter
+      ? `${currentTenant.id}:${record.id}:${existingEncounter.id}:${rxRefreshKey}`
+      : ''
+
+  useEffect(() => {
+    if (!liveRxKey || !record || !existingEncounter) return
+    let cancelled = false
+
+    void prescriptionClient
+      .listPrescriptions({
+        recordId: record.id,
+        encounterId: existingEncounter.id,
+      })
+      .then((res) => {
+        if (cancelled) return
+        setLiveRxState({
+          key: liveRxKey,
+          items: res.items.map(mapPrescriptionDtoToDomain),
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLiveRxState({
+          key: liveRxKey,
+          items: [],
+          error:
+            err instanceof PrescriptionApiError
+              ? err.problem.message
+              : `No fue posible consultar saas-prescription en ${prescriptionApiUrl}.`,
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [existingEncounter, liveRxKey, prescriptionApiUrl, prescriptionClient, record])
+
+  if (!currentUser || !currentTenant) return null
 
   if (!access.allowed || !record || !patient) {
     return (
@@ -164,8 +256,18 @@ function EncounterWorkspaceInner({
     ? preparations.filter((p) => existingEncounter.linkedPreparationIds.includes(p.id))
     : []
 
+  const liveRxLoading = Boolean(liveRxKey) && liveRxState?.key !== liveRxKey
+  const activeLiveRx = isLive && liveRxState && liveRxState.key === liveRxKey ? liveRxState : null
   const encounterPrescriptions = existingEncounter
-    ? prescriptions.filter((rx) => rx.encounterId === existingEncounter.id)
+    ? (canUseLiveRx
+        ? (activeLiveRx?.items ?? [])
+        : prescriptions.filter((rx) => rx.encounterId === existingEncounter.id)
+      ).filter(
+        (rx) =>
+          rx.status === 'EMITIDA' ||
+          rx.status === 'ANULADA' ||
+          rx.authorAccountId === currentUser.id,
+      )
     : []
 
   const handleStartEncounter = (e: FormEvent<HTMLFormElement>) => {
@@ -257,12 +359,25 @@ function EncounterWorkspaceInner({
   const loadDraftIntoRxForm = (rx: Prescription) => {
     const first = rx.items[0]
     setEditingRxId(rx.id)
+    setEditingFirstItemNotes(first?.notes)
+    setEditingExtraItems(rx.items.slice(1))
     setRxMedication(first?.medication ?? '')
     setRxDose(first?.dose ?? '')
     setRxFrequency(first?.frequency ?? '')
     setRxDuration(first?.duration ?? '')
     setRxInstructions(rx.generalInstructions)
     setRxError(null)
+  }
+
+  const clearRxEditor = () => {
+    setEditingRxId(null)
+    setEditingFirstItemNotes(undefined)
+    setEditingExtraItems([])
+    setRxMedication('')
+    setRxDose('')
+    setRxFrequency('')
+    setRxDuration('')
+    setRxInstructions('')
   }
 
   const buildItemsFromForm = (): PrescriptionItem[] => [
@@ -272,13 +387,66 @@ function EncounterWorkspaceInner({
       dose: rxDose.trim(),
       frequency: rxFrequency.trim(),
       duration: rxDuration.trim(),
+      notes: editingFirstItemNotes,
     },
+    ...editingExtraItems,
   ]
 
-  const handleSaveRxDraft = () => {
+  const toApiInputItems = (items: PrescriptionItem[]): PrescriptionItemInputDto[] =>
+    items.map((item) => ({
+      medication: item.medication,
+      dose: item.dose,
+      frequency: item.frequency,
+      duration: item.duration,
+      notes: item.notes ?? null,
+    }))
+
+  const handleSaveRxDraft = async () => {
     if (!existingEncounter) return
     setRxError(null)
     const items = buildItemsFromForm()
+
+    if (canUseLiveRx) {
+      setRxSubmitting(true)
+      try {
+        const inputItems = toApiInputItems(items)
+        if (editingRxId && isPrescriptionUuid(editingRxId)) {
+          await prescriptionClient.updateDraft(editingRxId, {
+            items: inputItems,
+            generalInstructions: rxInstructions,
+          })
+          setRxRefreshKey((k) => k + 1)
+          setBanner({
+            tone: 'positive',
+            text: 'Borrador de receta actualizado en saas-prescription.',
+          })
+        } else {
+          const created = await prescriptionClient.createDraft({
+            patientId: patient.id,
+            recordId: record.id,
+            encounterId: existingEncounter.id,
+            items: inputItems,
+            generalInstructions: rxInstructions,
+          })
+          setEditingRxId(created.id)
+          setRxRefreshKey((k) => k + 1)
+          setBanner({
+            tone: 'positive',
+            text: 'Borrador de receta creado en saas-prescription (BORRADOR).',
+          })
+        }
+      } catch (err) {
+        setRxError(
+          err instanceof PrescriptionApiError
+            ? err.problem.message
+            : 'No fue posible guardar el borrador de receta en saas-prescription.',
+        )
+      } finally {
+        setRxSubmitting(false)
+      }
+      return
+    }
+
     if (editingRxId) {
       const res = updatePrescriptionDraft(editingRxId, items, rxInstructions)
       if (!res.allowed) {
@@ -297,10 +465,50 @@ function EncounterWorkspaceInner({
     }
   }
 
-  const handleIssueRx = () => {
+  const handleIssueRx = async () => {
     if (!existingEncounter) return
     setRxError(null)
     const items = buildItemsFromForm()
+
+    if (canUseLiveRx) {
+      setRxSubmitting(true)
+      try {
+        const inputItems = toApiInputItems(items)
+        let targetRxId = editingRxId && isPrescriptionUuid(editingRxId) ? editingRxId : null
+        if (!targetRxId) {
+          const created = await prescriptionClient.createDraft({
+            patientId: patient.id,
+            recordId: record.id,
+            encounterId: existingEncounter.id,
+            items: inputItems,
+            generalInstructions: rxInstructions,
+          })
+          targetRxId = created.id
+          setEditingRxId(created.id)
+          setRxRefreshKey((k) => k + 1)
+        }
+
+        await prescriptionClient.issuePrescription(targetRxId, {
+          items: inputItems,
+          generalInstructions: rxInstructions,
+        })
+        clearRxEditor()
+        setRxRefreshKey((k) => k + 1)
+        setBanner({
+          tone: 'positive',
+          text: 'Receta EMITIDA en GMT-6 en saas-prescription. Ya no permite edición ordinaria.',
+        })
+      } catch (err) {
+        setRxError(
+          err instanceof PrescriptionApiError
+            ? err.problem.message
+            : 'No fue posible emitir la receta en saas-prescription.',
+        )
+      } finally {
+        setRxSubmitting(false)
+      }
+      return
+    }
 
     const issued = editingRxId
       ? issuePrescription(editingRxId, items, rxInstructions)
@@ -309,21 +517,61 @@ function EncounterWorkspaceInner({
       setRxError(issued.message)
       return
     }
-    setEditingRxId(null)
-    setRxMedication('')
-    setRxDose('')
-    setRxFrequency('')
-    setRxDuration('')
-    setRxInstructions('')
+    clearRxEditor()
     setBanner({
       tone: 'positive',
       text: 'Receta EMITIDA en GMT-6. Ya no permite edición ordinaria.',
     })
   }
 
-  const handleCancelRxSubmit = (duplicateAsNewDraft: boolean) => {
+  const handleCancelRxSubmit = async (duplicateAsNewDraft: boolean) => {
     if (!cancelTargetRx) return
     setCancelError(null)
+
+    if (canUseLiveRx && isPrescriptionUuid(cancelTargetRx.id)) {
+      if (!cancelReason.trim()) {
+        setCancelError('El motivo de anulación es obligatorio (CU-07).')
+        return
+      }
+      setCancelSubmitting(true)
+      try {
+        if (duplicateAsNewDraft) {
+          const res = await prescriptionClient.cancelAndDuplicate(
+            cancelTargetRx.id,
+            cancelReason,
+            crypto.randomUUID(),
+          )
+          const duplicatedDraft = mapPrescriptionDtoToDomain(res.duplicatedDraft)
+          setCancelTargetRx(null)
+          setCancelReason('')
+          loadDraftIntoRxForm(duplicatedDraft)
+          setRxRefreshKey((k) => k + 1)
+          setBanner({
+            tone: 'positive',
+            text: 'Receta original ANULADA con motivo y duplicada como nuevo BORRADOR editable en saas-prescription (CU-07).',
+          })
+        } else {
+          await prescriptionClient.cancelPrescription(cancelTargetRx.id, cancelReason)
+          setCancelTargetRx(null)
+          setCancelReason('')
+          setRxRefreshKey((k) => k + 1)
+          setBanner({
+            tone: 'positive',
+            text: 'Receta original marcada como ANULADA en saas-prescription.',
+          })
+        }
+      } catch (err) {
+        setCancelError(
+          err instanceof PrescriptionApiError
+            ? err.problem.message
+            : 'No fue posible anular la receta en saas-prescription.',
+        )
+      } finally {
+        setCancelSubmitting(false)
+      }
+      return
+    }
+
     const res = cancelPrescription(cancelTargetRx.id, cancelReason, duplicateAsNewDraft)
     if (!res.allowed) {
       setCancelError(res.message)
@@ -336,6 +584,8 @@ function EncounterWorkspaceInner({
     if (duplicatedId) {
       const first = sourceRx.items[0]
       setEditingRxId(duplicatedId)
+      setEditingFirstItemNotes(first?.notes)
+      setEditingExtraItems(sourceRx.items.slice(1))
       setRxMedication(first?.medication ?? '')
       setRxDose(first?.dose ?? '')
       setRxFrequency(first?.frequency ?? '')
@@ -652,7 +902,14 @@ function EncounterWorkspaceInner({
             {/* Receta farmacológica formal (CU-07) */}
             <section className="space-y-4 rounded-lg border border-divider bg-surface p-5 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-ink">Receta farmacológica (CU-07)</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-ink">Receta farmacológica (CU-07)</h2>
+                  {isLive ? (
+                    <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
+                      Conectado a saas-prescription ({prescriptionApiUrl})
+                    </span>
+                  ) : null}
+                </div>
                 <StatusBadge
                   tone={
                     currentUser.permissions.canPrescribe && currentUser.professionalAttribution
@@ -667,6 +924,25 @@ function EncounterWorkspaceInner({
                   }
                 />
               </div>
+
+              {isLive && !canUseLiveRx ? (
+                <p className="rounded-md border border-amber-300 bg-warning-bg px-3 py-2 text-xs text-warning-ink">
+                  Esta atención local temporal no tiene UUID clínico asignado en saas-prescription. Para probar persistencia real en PostgreSQL usa una atención sembrada (por ejemplo enc-0101-1, enc-0101-2 o enc-0102-1).
+                </p>
+              ) : null}
+              {canUseLiveRx && liveRxLoading ? (
+                <p className="rounded-md border border-divider bg-slate-50 px-3 py-2 text-xs text-ink-muted">
+                  Consultando recetas de la atención en saas-prescription...
+                </p>
+              ) : null}
+              {canUseLiveRx && activeLiveRx?.error ? (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-300 bg-critical-bg px-3 py-2 text-xs text-critical-ink"
+                >
+                  {activeLiveRx.error}
+                </p>
+              ) : null}
 
               <div className="space-y-3 rounded-md border border-divider bg-slate-50 p-4">
                 <p className="text-xs font-bold text-ink">
@@ -747,15 +1023,17 @@ function EncounterWorkspaceInner({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={rxSubmitting}
                     onClick={handleSaveRxDraft}
-                    className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
+                    className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100 disabled:opacity-60"
                   >
                     Guardar borrador de receta
                   </button>
                   <button
                     type="button"
+                    disabled={rxSubmitting}
                     onClick={handleIssueRx}
-                    className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
+                    className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
                   >
                     Emitir receta
                   </button>
@@ -799,32 +1077,36 @@ function EncounterWorkspaceInner({
                             Cargar borrador en editor
                           </button>
                         ) : null}
+                        {rx.status !== 'BORRADOR' ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewRx(rx)}
+                            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
+                          >
+                            Vista previa HTML imprimible
+                          </button>
+                        ) : null}
                         {rx.status === 'EMITIDA' ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setPreviewRx(rx)}
-                              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
-                            >
-                              Vista previa HTML imprimible
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCancelTargetRx(rx)
-                                setCancelReason('')
-                                setCancelError(null)
-                              }}
-                              className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-3 py-1.5 text-xs font-semibold text-critical-ink hover:bg-red-50"
-                            >
-                              Anular / Duplicar
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelTargetRx(rx)
+                              setCancelReason('')
+                              setCancelError(null)
+                            }}
+                            className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-3 py-1.5 text-xs font-semibold text-critical-ink hover:bg-red-50"
+                          >
+                            Anular / Duplicar
+                          </button>
                         ) : null}
                       </div>
                     </li>
                   ))}
                 </ul>
+              ) : canUseLiveRx && !liveRxLoading && !activeLiveRx?.error ? (
+                <p className="rounded-md border border-divider bg-slate-50 p-3 text-xs text-ink-muted">
+                  Sin recetas registradas en esta atención clínica.
+                </p>
               ) : null}
             </section>
           </div>
@@ -978,8 +1260,19 @@ function EncounterWorkspaceInner({
                   <strong>Indicaciones:</strong> {previewRx.generalInstructions}
                 </p>
               ) : null}
+              {previewRx.status === 'ANULADA' && previewRx.cancellationReason ? (
+                <p className="mt-3 rounded bg-critical-bg p-2 text-xs font-bold text-critical-ink">
+                  ANULADA: {previewRx.cancellationReason}
+                </p>
+              ) : null}
             </div>
-            <div className="flex justify-end gap-3">
+            <PrescriptionHtmlPreviewPanel
+              prescriptionClient={prescriptionClient}
+              prescriptionId={previewRx.id}
+              folio={previewRx.folio}
+              isLive={Boolean(isLive && isPrescriptionUuid(previewRx.id))}
+            />
+            <div className="flex justify-end gap-3 print:hidden">
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -1026,22 +1319,25 @@ function EncounterWorkspaceInner({
           <div className="flex flex-wrap justify-end gap-2 border-t border-divider pt-4">
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => setCancelTargetRx(null)}
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink"
+              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink disabled:opacity-60"
             >
               Cancelar
             </button>
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => handleCancelRxSubmit(false)}
-              className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-4 py-2 font-semibold text-critical-ink hover:bg-red-50"
+              className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-4 py-2 font-semibold text-critical-ink hover:bg-red-50 disabled:opacity-60"
             >
               Solo anular
             </button>
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => handleCancelRxSubmit(true)}
-              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover"
+              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
             >
               Anular y duplicar como nuevo borrador
             </button>
