@@ -18,6 +18,7 @@ import {
 import { getAgendaApiUrl } from '../services/agendaClient.ts'
 import { getBillingApiUrl } from '../services/billingClient.ts'
 import { getDocumentsApiUrl } from '../services/documentsClient.ts'
+import { getPrescriptionApiUrl } from '../services/prescriptionClient.ts'
 import type {
   Appointment,
   AppointmentStatus,
@@ -280,6 +281,7 @@ export interface MockStoreContextValue {
   agendaApiUrl: string
   billingApiUrl: string
   documentsApiUrl: string
+  prescriptionApiUrl: string
   preparations: PreliminaryPreparation[]
   encounters: ClinicalEncounter[]
   historyEntries: ClinicalHistoryEntry[]
@@ -562,6 +564,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
   const agendaApiUrl = getAgendaApiUrl()
   const billingApiUrl = getBillingApiUrl()
   const documentsApiUrl = getDocumentsApiUrl()
+  const prescriptionApiUrl = getPrescriptionApiUrl()
   const [identityClient] = useState(() => createIdentityClient(identityApiUrl))
   const [authMode, setAuthModeState] = useState<IdentityAuthMode>(getInitialAuthMode)
   const [identityProfile, setIdentityProfile] = useState<IdentityAccountProfileDto | null>(null)
@@ -3546,6 +3549,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         agendaApiUrl,
         billingApiUrl,
         documentsApiUrl,
+        prescriptionApiUrl,
         preparations: snapshot.preparations,
         encounters: snapshot.encounters,
         historyEntries: snapshot.historyEntries,
