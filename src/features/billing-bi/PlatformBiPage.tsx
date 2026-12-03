@@ -2,37 +2,75 @@ import { useEffect, useState } from 'react'
 import { nowGmt6Iso } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
+  ClinicsByStatusData,
   DocumentConsumptionData,
   KpiEnvelope,
+  PlanOccupancyData,
   PlatformKpiKey,
 } from '../../domain/types.ts'
 import { evaluatePlatformKpis } from '../../guards/billingBi.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
-import { AgendaApiError, createAgendaClient } from '../../services/agendaClient.ts'
-import { DocumentsApiError, createDocumentsClient } from '../../services/documentsClient.ts'
+import { BiApiError, createBiClient } from '../../services/biClient.ts'
 import { KpiCard } from './KpiCard.tsx'
 
 interface LivePlatformBiState {
   key: string
+  clinicsByStatus: KpiEnvelope<PlatformKpiKey, ClinicsByStatusData>
+  planOccupancy: KpiEnvelope<PlatformKpiKey, PlanOccupancyData>
   appointmentActivity: KpiEnvelope<PlatformKpiKey, AppointmentActivityData>
   documentConsumption: KpiEnvelope<PlatformKpiKey, DocumentConsumptionData>
 }
 
+function unavailablePlatformState(key: string, reason: string): LivePlatformBiState {
+  const evaluatedAtGmt6 = nowGmt6Iso()
+  return {
+    key,
+    clinicsByStatus: {
+      kpiKey: 'CLINICS_BY_STATUS',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    planOccupancy: {
+      kpiKey: 'PLAN_OCCUPANCY',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    appointmentActivity: {
+      kpiKey: 'APPOINTMENT_ACTIVITY',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    documentConsumption: {
+      kpiKey: 'DOCUMENT_CONSUMPTION',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+  }
+}
+
 async function fetchLivePlatformBiState(params: {
   key: string
-  agendaClient: ReturnType<typeof createAgendaClient>
-  documentsClient: ReturnType<typeof createDocumentsClient>
+  biClient: ReturnType<typeof createBiClient>
   periodStart: string
   periodEnd: string
+  faultIdentity: boolean
   faultAgenda: boolean
   faultDocument: boolean
 }): Promise<LivePlatformBiState> {
   const {
     key,
-    agendaClient,
-    documentsClient,
+    biClient,
     periodStart,
     periodEnd,
+    faultIdentity,
     faultAgenda,
     faultDocument,
   } = params
@@ -40,62 +78,54 @@ async function fetchLivePlatformBiState(params: {
   const from = periodStart || undefined
   const to = periodEnd || undefined
 
-  const agendaPromise: Promise<KpiEnvelope<PlatformKpiKey, AppointmentActivityData>> = faultAgenda
-    ? Promise.resolve({
-        kpiKey: 'APPOINTMENT_ACTIVITY',
-        status: 'UNAVAILABLE',
-        data: null,
-        evaluatedAtGmt6,
-        reason: 'El servicio Agenda no respondió a la consulta global (CU-16 A1).',
-      })
-    : agendaClient
-        .getPlatformMetrics(from, to)
-        .then((dto) => ({
-          kpiKey: 'APPOINTMENT_ACTIVITY' as const,
-          status: dto.status,
-          data: dto.data,
-          evaluatedAtGmt6: dto.evaluatedAtGmt6,
-        }))
-        .catch((err: unknown) => ({
-          kpiKey: 'APPOINTMENT_ACTIVITY' as const,
-          status: 'UNAVAILABLE' as const,
+  let dashboard: LivePlatformBiState
+  try {
+    const result = await biClient.getPlatformDashboard(from, to)
+    dashboard = {
+      key,
+      clinicsByStatus: result.clinicsByStatus,
+      planOccupancy: result.planOccupancy,
+      appointmentActivity: result.appointmentActivity,
+      documentConsumption: result.documentConsumption,
+    }
+  } catch (err: unknown) {
+    const reason =
+      err instanceof BiApiError
+        ? err.problem.message
+        : 'El servicio saas-business-intelligence no respondió al consultar el dashboard global (CU-16 A1).'
+    dashboard = unavailablePlatformState(key, reason)
+  }
+
+  return {
+    key,
+    clinicsByStatus: dashboard.clinicsByStatus,
+    planOccupancy: faultIdentity
+      ? {
+          kpiKey: 'PLAN_OCCUPANCY',
+          status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason:
-            err instanceof AgendaApiError
-              ? err.problem.message
-              : 'El servicio Agenda no respondió a la consulta global (CU-16 A1).',
-        }))
-
-  const documentsPromise: Promise<KpiEnvelope<PlatformKpiKey, DocumentConsumptionData>> =
-    faultDocument
-      ? Promise.resolve({
+          reason: 'El servicio Identity no respondió al consultar cuentas habilitadas (CU-16 A1).',
+        }
+      : dashboard.planOccupancy,
+    appointmentActivity: faultAgenda
+      ? {
+          kpiKey: 'APPOINTMENT_ACTIVITY',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'El servicio Agenda no respondió a la consulta global (CU-16 A1).',
+        }
+      : dashboard.appointmentActivity,
+    documentConsumption: faultDocument
+      ? {
           kpiKey: 'DOCUMENT_CONSUMPTION',
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
           reason: 'El servicio Documents no respondió al consultar consumo documental (CU-16 A1).',
-        })
-      : documentsClient.getPlatformConsumptionMetrics(from, to).catch((err: unknown) => ({
-          kpiKey: 'DOCUMENT_CONSUMPTION' as const,
-          status: 'UNAVAILABLE' as const,
-          data: null,
-          evaluatedAtGmt6,
-          reason:
-            err instanceof DocumentsApiError
-              ? err.problem.message
-              : 'El servicio Documents no respondió al consultar consumo documental (CU-16 A1).',
-        }))
-
-  const [appointmentActivity, documentConsumption] = await Promise.all([
-    agendaPromise,
-    documentsPromise,
-  ])
-
-  return {
-    key,
-    appointmentActivity,
-    documentConsumption,
+        }
+      : dashboard.documentConsumption,
   }
 }
 
@@ -103,15 +133,13 @@ export function PlatformBiPage() {
   const {
     currentUser,
     authMode,
-    agendaApiUrl,
-    documentsApiUrl,
+    biApiUrl,
     tenants,
     accounts,
     appointments,
     studies,
   } = useMockStore()
-  const [agendaClient] = useState(() => createAgendaClient(agendaApiUrl))
-  const [documentsClient] = useState(() => createDocumentsClient(documentsApiUrl))
+  const [biClient] = useState(() => createBiClient(biApiUrl))
   const [periodStart, setPeriodStart] = useState('2026-11-01')
   const [periodEnd, setPeriodEnd] = useState('2026-11-30')
   const [faultIdentity, setFaultIdentity] = useState(false)
@@ -121,7 +149,7 @@ export function PlatformBiPage() {
 
   const isLive = authMode === 'identity' && currentUser?.role === 'SUPER_ADMIN'
   const liveKey = isLive
-    ? `${currentUser.id}:${periodStart}:${periodEnd}:${faultAgenda}:${faultDocument}`
+    ? `${currentUser.id}:${periodStart}:${periodEnd}:${faultIdentity}:${faultAgenda}:${faultDocument}`
     : ''
 
   useEffect(() => {
@@ -130,10 +158,10 @@ export function PlatformBiPage() {
 
     void fetchLivePlatformBiState({
       key: liveKey,
-      agendaClient,
-      documentsClient,
+      biClient,
       periodStart,
       periodEnd,
+      faultIdentity,
       faultAgenda,
       faultDocument,
     }).then((next) => {
@@ -145,7 +173,7 @@ export function PlatformBiPage() {
     return () => {
       cancelled = true
     }
-  }, [agendaClient, documentsClient, faultAgenda, faultDocument, liveKey, periodEnd, periodStart])
+  }, [biClient, faultAgenda, faultDocument, faultIdentity, liveKey, periodEnd, periodStart])
 
   const mockKpis = evaluatePlatformKpis({
     tenants,
@@ -163,15 +191,9 @@ export function PlatformBiPage() {
   })
 
   const activeLive = isLive && liveBiState && liveBiState.key === liveKey ? liveBiState : null
-  const kpis =
-    isLive && activeLive
-      ? {
-          clinicsByStatus: mockKpis.clinicsByStatus,
-          planOccupancy: mockKpis.planOccupancy,
-          appointmentActivity: activeLive.appointmentActivity,
-          documentConsumption: activeLive.documentConsumption,
-        }
-      : mockKpis
+  const kpis = isLive
+    ? (activeLive ?? unavailablePlatformState(liveKey, 'Consultando indicadores globales en saas-business-intelligence...'))
+    : mockKpis
 
   return (
     <div className="space-y-6">
@@ -194,8 +216,8 @@ export function PlatformBiPage() {
 
       {isLive ? (
         <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
-          KPIs <strong className="font-mono">APPOINTMENT_ACTIVITY</strong> ({agendaApiUrl}) y{' '}
-          <strong className="font-mono">DOCUMENT_CONSUMPTION</strong> ({documentsApiUrl}) consultados en vivo multi-tenant sin exponer PII ni notas clínicas (CU-16 A5).
+          Los 4 KPIs globales de plataforma se consultan en vivo mediante{' '}
+          <strong className="font-mono">saas-business-intelligence</strong> ({biApiUrl}) sin exponer PII ni notas clínicas (CU-16 A5).
         </div>
       ) : null}
 

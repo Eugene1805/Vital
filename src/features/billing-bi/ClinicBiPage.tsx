@@ -3,114 +3,93 @@ import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
   ClinicKpiKey,
+  CompletedConsultationsData,
   CutsStatusData,
   KpiEnvelope,
   RecordedPaymentsData,
 } from '../../domain/types.ts'
 import { PAYMENT_METHOD_LABELS, evaluateClinicKpis, formatMxn } from '../../guards/billingBi.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
-import { AgendaApiError, createAgendaClient } from '../../services/agendaClient.ts'
-import {
-  BillingApiError,
-  createBillingClient,
-  type BillingAdjustmentDto,
-} from '../../services/billingClient.ts'
+import { BiApiError, createBiClient } from '../../services/biClient.ts'
+import { createBillingClient, type BillingAdjustmentDto } from '../../services/billingClient.ts'
 import { KpiCard } from './KpiCard.tsx'
 
 interface LiveClinicBiState {
   key: string
   agendaActivity: KpiEnvelope<ClinicKpiKey, AppointmentActivityData>
+  completedConsultations: KpiEnvelope<ClinicKpiKey, CompletedConsultationsData>
   recordedPayments: KpiEnvelope<ClinicKpiKey, RecordedPaymentsData>
   cutsStatus: KpiEnvelope<ClinicKpiKey, CutsStatusData>
   adjustments: BillingAdjustmentDto[]
 }
 
+function unavailableClinicState(key: string, reason: string): LiveClinicBiState {
+  const evaluatedAtGmt6 = nowGmt6Iso()
+  return {
+    key,
+    agendaActivity: {
+      kpiKey: 'AGENDA_ACTIVITY',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    completedConsultations: {
+      kpiKey: 'COMPLETED_CONSULTATIONS',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    recordedPayments: {
+      kpiKey: 'RECORDED_PAYMENTS',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    cutsStatus: {
+      kpiKey: 'CUTS_STATUS',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    adjustments: [],
+  }
+}
+
 async function fetchLiveClinicBiState(params: {
   key: string
-  agendaClient: ReturnType<typeof createAgendaClient>
+  biClient: ReturnType<typeof createBiClient>
   billingClient: ReturnType<typeof createBillingClient>
   periodStart: string
   periodEnd: string
   faultAgenda: boolean
+  faultClinical: boolean
   faultBilling: boolean
 }): Promise<LiveClinicBiState> {
   const {
     key,
-    agendaClient,
+    biClient,
     billingClient,
     periodStart,
     periodEnd,
     faultAgenda,
+    faultClinical,
     faultBilling,
   } = params
   const evaluatedAtGmt6 = nowGmt6Iso()
   const from = periodStart || undefined
   const to = periodEnd || undefined
 
-  const agendaPromise: Promise<KpiEnvelope<ClinicKpiKey, AppointmentActivityData>> = faultAgenda
-    ? Promise.resolve({
-        kpiKey: 'AGENDA_ACTIVITY',
-        status: 'UNAVAILABLE',
-        data: null,
-        evaluatedAtGmt6,
-        reason: 'El servicio Agenda no respondió para esta clínica (CU-16 A1).',
-      })
-    : agendaClient
-        .getClinicMetrics(from, to)
-        .then((dto) => ({
-          kpiKey: 'AGENDA_ACTIVITY' as const,
-          status: dto.status,
-          data: dto.data,
-          evaluatedAtGmt6: dto.evaluatedAtGmt6,
-        }))
-        .catch((err: unknown) => ({
-          kpiKey: 'AGENDA_ACTIVITY' as const,
-          status: 'UNAVAILABLE' as const,
-          data: null,
-          evaluatedAtGmt6,
-          reason:
-            err instanceof AgendaApiError
-              ? err.problem.message
-              : 'El servicio Agenda no respondió para esta clínica (CU-16 A1).',
-        }))
-
-  const paymentsPromise: Promise<KpiEnvelope<ClinicKpiKey, RecordedPaymentsData>> = faultBilling
-    ? Promise.resolve({
-        kpiKey: 'RECORDED_PAYMENTS',
-        status: 'UNAVAILABLE',
-        data: null,
-        evaluatedAtGmt6,
-        reason: 'El servicio Billing no respondió al consultar cobros registrados (CU-16 A1).',
-      })
-    : billingClient.getClinicPaymentsMetric(from, to).catch((err: unknown) => ({
-        kpiKey: 'RECORDED_PAYMENTS' as const,
-        status: 'UNAVAILABLE' as const,
-        data: null,
-        evaluatedAtGmt6,
-        reason:
-          err instanceof BillingApiError
-            ? err.problem.message
-            : 'El servicio Billing no respondió al consultar cobros registrados (CU-16 A1).',
-      }))
-
-  const cutsPromise: Promise<KpiEnvelope<ClinicKpiKey, CutsStatusData>> = faultBilling
-    ? Promise.resolve({
-        kpiKey: 'CUTS_STATUS',
-        status: 'UNAVAILABLE',
-        data: null,
-        evaluatedAtGmt6,
-        reason: 'El servicio Billing no respondió al consultar estado de cortes (CU-16 A1).',
-      })
-    : billingClient.getClinicCutsMetric(from, to).catch((err: unknown) => ({
-        kpiKey: 'CUTS_STATUS' as const,
-        status: 'UNAVAILABLE' as const,
-        data: null,
-        evaluatedAtGmt6,
-        reason:
-          err instanceof BillingApiError
-            ? err.problem.message
-            : 'El servicio Billing no respondió al consultar estado de cortes (CU-16 A1).',
-      }))
+  const dashboardPromise = biClient.getClinicDashboard(from, to).catch((err: unknown) => {
+    const reason =
+      err instanceof BiApiError
+        ? err.problem.message
+        : 'El servicio saas-business-intelligence no respondió para esta clínica (CU-16 A1).'
+    return unavailableClinicState(key, reason)
+  })
 
   const adjustmentsPromise: Promise<BillingAdjustmentDto[]> = faultBilling
     ? Promise.resolve([])
@@ -119,18 +98,46 @@ async function fetchLiveClinicBiState(params: {
         .then((res) => res.items)
         .catch(() => [])
 
-  const [agendaActivity, recordedPayments, cutsStatus, adjustments] = await Promise.all([
-    agendaPromise,
-    paymentsPromise,
-    cutsPromise,
-    adjustmentsPromise,
-  ])
+  const [dashboard, adjustments] = await Promise.all([dashboardPromise, adjustmentsPromise])
 
   return {
     key,
-    agendaActivity,
-    recordedPayments,
-    cutsStatus,
+    agendaActivity: faultAgenda
+      ? {
+          kpiKey: 'AGENDA_ACTIVITY',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'El servicio Agenda no respondió para esta clínica (CU-16 A1).',
+        }
+      : dashboard.agendaActivity,
+    completedConsultations: faultClinical
+      ? {
+          kpiKey: 'COMPLETED_CONSULTATIONS',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'El servicio Clinical no respondió para esta clínica (CU-16 A1).',
+        }
+      : dashboard.completedConsultations,
+    recordedPayments: faultBilling
+      ? {
+          kpiKey: 'RECORDED_PAYMENTS',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'El servicio Billing no respondió al consultar cobros registrados (CU-16 A1).',
+        }
+      : dashboard.recordedPayments,
+    cutsStatus: faultBilling
+      ? {
+          kpiKey: 'CUTS_STATUS',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'El servicio Billing no respondió al consultar estado de cortes (CU-16 A1).',
+        }
+      : dashboard.cutsStatus,
     adjustments,
   }
 }
@@ -139,7 +146,7 @@ export function ClinicBiPage() {
   const {
     currentTenant,
     authMode,
-    agendaApiUrl,
+    biApiUrl,
     billingApiUrl,
     appointments,
     encounters,
@@ -147,7 +154,7 @@ export function ClinicBiPage() {
     cuts,
   } = useMockStore()
 
-  const [agendaClient] = useState(() => createAgendaClient(agendaApiUrl))
+  const [biClient] = useState(() => createBiClient(biApiUrl))
   const [billingClient] = useState(() => createBillingClient(billingApiUrl))
 
   const [periodStart, setPeriodStart] = useState('2026-11-01')
@@ -161,7 +168,7 @@ export function ClinicBiPage() {
   const isLive = authMode === 'identity'
   const liveKey =
     isLive && currentTenant
-      ? `${currentTenant.id}:${periodStart}:${periodEnd}:${faultAgenda}:${faultBilling}`
+      ? `${currentTenant.id}:${periodStart}:${periodEnd}:${faultAgenda}:${faultClinical}:${faultBilling}`
       : ''
 
   useEffect(() => {
@@ -170,11 +177,12 @@ export function ClinicBiPage() {
 
     void fetchLiveClinicBiState({
       key: liveKey,
-      agendaClient,
+      biClient,
       billingClient,
       periodStart,
       periodEnd,
       faultAgenda,
+      faultClinical,
       faultBilling,
     }).then((next) => {
       if (!cancelled) {
@@ -185,7 +193,7 @@ export function ClinicBiPage() {
     return () => {
       cancelled = true
     }
-  }, [agendaClient, billingClient, faultAgenda, faultBilling, liveKey, periodEnd, periodStart])
+  }, [biClient, billingClient, faultAgenda, faultBilling, faultClinical, liveKey, periodEnd, periodStart])
 
   if (!currentTenant) return null
 
@@ -206,15 +214,9 @@ export function ClinicBiPage() {
   })
 
   const activeLive = isLive && liveBiState && liveBiState.key === liveKey ? liveBiState : null
-  const kpis =
-    isLive && activeLive
-      ? {
-          agendaActivity: activeLive.agendaActivity,
-          completedConsultations: mockKpis.completedConsultations,
-          recordedPayments: activeLive.recordedPayments,
-          cutsStatus: activeLive.cutsStatus,
-        }
-      : mockKpis
+  const kpis = isLive
+    ? (activeLive ?? unavailableClinicState(liveKey, 'Consultando indicadores de clínica en saas-business-intelligence...'))
+    : mockKpis
 
   return (
     <div className="space-y-6">
@@ -237,9 +239,8 @@ export function ClinicBiPage() {
 
       {isLive ? (
         <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
-          KPIs <strong className="font-mono">AGENDA_ACTIVITY</strong> ({agendaApiUrl}),{' '}
-          <strong className="font-mono">RECORDED_PAYMENTS</strong> y{' '}
-          <strong className="font-mono">CUTS_STATUS</strong> ({billingApiUrl}) consultados en vivo sin netear ajustes vinculados (D-BI-03).
+          Los 4 KPIs de clínica se consultan en vivo mediante{' '}
+          <strong className="font-mono">saas-business-intelligence</strong> ({biApiUrl}) sin netear ajustes vinculados (D-BI-03).
         </div>
       ) : null}
 
@@ -339,7 +340,7 @@ export function ClinicBiPage() {
 
         <KpiCard
           title="Consultas realizadas"
-          sourceLabel={isLive ? 'Clinical (prototipo local GMT-6)' : 'Clinical (GMT-6)'}
+          sourceLabel="Clinical (GMT-6)"
           hint="Contabiliza atenciones FINALIZADA aunque su nota siga en BORRADOR (CU-16)."
           envelope={kpis.completedConsultations}
           renderData={(data) => (
