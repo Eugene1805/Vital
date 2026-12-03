@@ -120,7 +120,7 @@ export function DevRoleSwitcher() {
                   onClick={() => {
                     setAuthMode('identity')
                     setStatusMessage(
-                      'Modo cambiado a APIs reales (.NET 10: Identity, Agenda, Billing y Documents).',
+                      'Modo cambiado a APIs reales (.NET 10: Identity, Agenda, Billing, Documents y Prescription).',
                     )
                   }}
                   className={`rounded px-2 py-1 text-xs font-semibold ${

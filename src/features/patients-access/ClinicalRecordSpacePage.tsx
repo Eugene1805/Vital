@@ -18,6 +18,14 @@ import {
   createDocumentsClient,
   mapStudyDocumentDtoToDomain,
 } from '../../services/documentsClient.ts'
+import {
+  PrescriptionApiError,
+  createPrescriptionClient,
+  isPrescriptionUuid,
+  mapPrescriptionDtoToDomain,
+  toPrescriptionRecordUuid,
+} from '../../services/prescriptionClient.ts'
+import { PrescriptionHtmlPreviewPanel } from '../clinical-care/PrescriptionHtmlPreviewPanel.tsx'
 
 type ClinicalTabKey = 'history' | 'encounters' | 'clinical-history' | 'studies-rx'
 
@@ -58,6 +66,7 @@ export function ClinicalRecordSpacePage() {
     currentTenant,
     authMode,
     documentsApiUrl,
+    prescriptionApiUrl,
     patients,
     records,
     grants,
@@ -73,6 +82,7 @@ export function ClinicalRecordSpacePage() {
   } = useMockStore()
 
   const [documentsClient] = useState(() => createDocumentsClient(documentsApiUrl))
+  const [prescriptionClient] = useState(() => createPrescriptionClient(prescriptionApiUrl))
   const [activeTab, setActiveTab] = useState<ClinicalTabKey>('history')
   const [specialtyFilter, setSpecialtyFilter] = useState('ALL')
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -113,6 +123,13 @@ export function ClinicalRecordSpacePage() {
   const [cancelTargetRx, setCancelTargetRx] = useState<Prescription | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
+  const [rxRefreshKey, setRxRefreshKey] = useState(0)
+  const [liveRxState, setLiveRxState] = useState<{
+    key: string
+    items: Prescription[]
+    error: string | null
+  } | null>(null)
 
   const nowIso = nowGmt6Iso()
   const record = currentTenant
@@ -169,6 +186,46 @@ export function ClinicalRecordSpacePage() {
       cancelled = true
     }
   }, [documentsApiUrl, documentsClient, liveDocsKey, record])
+
+  const liveRxKey =
+    isLive &&
+    access.allowed &&
+    currentTenant &&
+    record &&
+    isPrescriptionUuid(toPrescriptionRecordUuid(record.id))
+      ? `${currentTenant.id}:${record.id}:${rxRefreshKey}`
+      : ''
+
+  useEffect(() => {
+    if (!liveRxKey || !record) return
+    let cancelled = false
+
+    void prescriptionClient
+      .listPrescriptions({ recordId: record.id })
+      .then((res) => {
+        if (cancelled) return
+        setLiveRxState({
+          key: liveRxKey,
+          items: res.items.map(mapPrescriptionDtoToDomain),
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLiveRxState({
+          key: liveRxKey,
+          items: [],
+          error:
+            err instanceof PrescriptionApiError
+              ? err.problem.message
+              : `No fue posible consultar saas-prescription en ${prescriptionApiUrl}.`,
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [liveRxKey, prescriptionApiUrl, prescriptionClient, record])
 
   const livePreviewStudyId = isLive && access.allowed && previewStudy ? previewStudy.id : ''
   useEffect(() => {
@@ -280,7 +337,11 @@ export function ClinicalRecordSpacePage() {
     : studies.filter((s) => s.recordId === record.id && s.tenantId === currentTenant.id)
   ).sort((a, b) => b.uploadedAtGmt6.localeCompare(a.uploadedAtGmt6))
 
-  const recordPrescriptions = prescriptions
+  const liveRxLoading = Boolean(liveRxKey) && liveRxState?.key !== liveRxKey
+  const activeLiveRx = isLive && liveRxState && liveRxState.key === liveRxKey ? liveRxState : null
+  const recordPrescriptions = (
+    isLive && liveRxKey ? (activeLiveRx?.items ?? []) : prescriptions
+  )
     .filter(
       (rx) =>
         rx.recordId === record.id &&
@@ -407,9 +468,53 @@ export function ClinicalRecordSpacePage() {
     setBanner({ tone: 'positive', text: 'Estudio PDF cargado al expediente clínico (CU-04).' })
   }
 
-  const handleCancelRxSubmit = (duplicateAsNewDraft: boolean) => {
+  const handleCancelRxSubmit = async (duplicateAsNewDraft: boolean) => {
     if (!cancelTargetRx) return
     setCancelError(null)
+
+    if (isLive && isPrescriptionUuid(cancelTargetRx.id)) {
+      if (!cancelReason.trim()) {
+        setCancelError('El motivo de anulación es obligatorio (CU-07).')
+        return
+      }
+      setCancelSubmitting(true)
+      try {
+        if (duplicateAsNewDraft) {
+          const res = await prescriptionClient.cancelAndDuplicate(
+            cancelTargetRx.id,
+            cancelReason,
+            crypto.randomUUID(),
+          )
+          const encounterTarget = cancelTargetRx.encounterId
+          const duplicatedDraft = mapPrescriptionDtoToDomain(res.duplicatedDraft)
+          setCancelTargetRx(null)
+          setCancelReason('')
+          navigate(`/clinical/records/${record.id}/encounters/${encounterTarget}`, {
+            state: { duplicatedDraft },
+          })
+          return
+        }
+
+        await prescriptionClient.cancelPrescription(cancelTargetRx.id, cancelReason)
+        setCancelTargetRx(null)
+        setCancelReason('')
+        setRxRefreshKey((k) => k + 1)
+        setBanner({
+          tone: 'positive',
+          text: 'Receta ANULADA en saas-prescription con motivo trazable (CU-07).',
+        })
+      } catch (err) {
+        setCancelError(
+          err instanceof PrescriptionApiError
+            ? err.problem.message
+            : 'No fue posible anular la receta en saas-prescription.',
+        )
+      } finally {
+        setCancelSubmitting(false)
+      }
+      return
+    }
+
     const res = cancelPrescription(cancelTargetRx.id, cancelReason, duplicateAsNewDraft)
     if (!res.allowed) {
       setCancelError(res.message)
@@ -1018,9 +1123,16 @@ export function ClinicalRecordSpacePage() {
             {/* Bloque CU-07: Recetas del expediente */}
             <section className="space-y-3 rounded-md border border-divider bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">
-                  Recetas farmacológicas del expediente (CU-07)
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold text-ink">
+                    Recetas farmacológicas del expediente (CU-07)
+                  </h3>
+                  {isLive ? (
+                    <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
+                      Conectado a saas-prescription ({prescriptionApiUrl})
+                    </span>
+                  ) : null}
+                </div>
                 <Link
                   to={`/clinical/records/${record.id}/encounters/new`}
                   className="text-xs font-semibold text-clinical hover:underline"
@@ -1028,12 +1140,25 @@ export function ClinicalRecordSpacePage() {
                   Emitir nueva receta desde una atención
                 </Link>
               </div>
+              {isLive && liveRxLoading ? (
+                <p className="rounded-md border border-divider bg-surface px-3 py-2 text-xs text-ink-muted">
+                  Consultando recetas farmacológicas en saas-prescription...
+                </p>
+              ) : null}
+              {isLive && activeLiveRx?.error ? (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-300 bg-critical-bg px-3 py-2 text-xs text-critical-ink"
+                >
+                  {activeLiveRx.error}
+                </p>
+              ) : null}
 
-              {recordPrescriptions.length === 0 ? (
+              {recordPrescriptions.length === 0 && !liveRxLoading && !activeLiveRx?.error ? (
                 <p className="text-xs text-ink-muted">
                   Sin recetas emitidas o borradores propios registrados en este expediente.
                 </p>
-              ) : (
+              ) : recordPrescriptions.length === 0 ? null : (
                 <ul className="space-y-3">
                   {recordPrescriptions.map((rx) => (
                     <li key={rx.id} className="rounded-md border border-divider bg-surface p-3.5">
@@ -1278,6 +1403,12 @@ export function ClinicalRecordSpacePage() {
                 </p>
               ) : null}
             </div>
+            <PrescriptionHtmlPreviewPanel
+              prescriptionClient={prescriptionClient}
+              prescriptionId={previewRx.id}
+              folio={previewRx.folio}
+              isLive={Boolean(isLive && isPrescriptionUuid(previewRx.id))}
+            />
             <div className="flex justify-end gap-3 print:hidden">
               <button
                 type="button"
@@ -1327,22 +1458,25 @@ export function ClinicalRecordSpacePage() {
           <div className="flex flex-wrap justify-end gap-2 border-t border-divider pt-4">
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => setCancelTargetRx(null)}
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink"
+              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink disabled:opacity-60"
             >
               Cancelar
             </button>
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => handleCancelRxSubmit(false)}
-              className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-4 py-2 font-semibold text-critical-ink hover:bg-red-50"
+              className="inline-flex min-h-11 items-center rounded-md border border-red-700 bg-surface px-4 py-2 font-semibold text-critical-ink hover:bg-red-50 disabled:opacity-60"
             >
               Solo anular
             </button>
             <button
               type="button"
+              disabled={cancelSubmitting}
               onClick={() => handleCancelRxSubmit(true)}
-              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover"
+              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
             >
               Anular y duplicar como nuevo borrador
             </button>

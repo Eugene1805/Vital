@@ -77,7 +77,7 @@ interface RawAppointmentStatusBreakdown {
 export function getBiApiUrl(): string {
   const meta = import.meta as { env?: Record<string, string | undefined> }
   const configured = meta.env?.VITE_BI_API_URL
-  return (configured && configured.trim()) || 'http://localhost:8086'
+  return (configured && configured.trim()) || 'http://localhost:8087'
 }
 
 export function parseBiProblemDetails(
