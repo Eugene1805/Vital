@@ -7,6 +7,7 @@ interface ModalDialogProps {
   description?: string
   onClose: () => void
   closeOnBackdrop?: boolean
+  dismissible?: boolean
   children: ReactNode
 }
 
@@ -20,6 +21,7 @@ export function ModalDialog({
   description,
   onClose,
   closeOnBackdrop = true,
+  dismissible = true,
   children,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -55,7 +57,7 @@ export function ModalDialog({
   // Fallback para navegadores sin soporte nativo de closedby="any"
   useEffect(() => {
     const dialog = dialogRef.current
-    if (!dialog || !closeOnBackdrop || 'closedBy' in HTMLDialogElement.prototype) {
+    if (!dialog || !dismissible || !closeOnBackdrop || 'closedBy' in HTMLDialogElement.prototype) {
       return
     }
 
@@ -86,14 +88,15 @@ export function ModalDialog({
       dialog.removeEventListener('pointerdown', onPointerDown)
       dialog.removeEventListener('pointerup', onPointerUp)
     }
-  }, [closeOnBackdrop])
+  }, [closeOnBackdrop, dismissible])
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      closedby={closeOnBackdrop ? 'any' : 'closerequest'}
+      closedby={!dismissible ? 'none' : closeOnBackdrop ? 'any' : 'closerequest'}
+      onCancel={event => { if (!dismissible) event.preventDefault() }}
       className="shadow-xl"
     >
       <div className="flex max-h-[inherit] flex-col">
@@ -108,14 +111,14 @@ export function ModalDialog({
               </p>
             ) : null}
           </div>
-          <button
+          {dismissible && <button
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Cerrar ventana"
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-surface text-ink hover:bg-slate-100"
           >
             <CloseIcon />
-          </button>
+          </button>}
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
       </div>

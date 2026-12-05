@@ -1,8 +1,31 @@
 import { Link } from 'react-router'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
+import { useLinkedSpecialists } from './useLinkedSpecialists.ts'
 
 export function AuxiliaryWorkspacePage() {
+  return integratedProfile ? <IntegratedAuxiliaryWorkspace /> : <PrototypeAuxiliaryWorkspace />
+}
+
+function IntegratedAuxiliaryWorkspace() {
+  const { currentUser, currentTenant } = useMockStore()
+  const links = useLinkedSpecialists(currentUser?.id, currentTenant?.id)
+  return <section className="space-y-4">
+    <h1 className="text-2xl font-semibold">Mi ámbito</h1>
+    <h2 className="text-lg font-semibold">Especialistas vinculados</h2>
+    {!links ? <p role="status">Consultando especialistas…</p> : links.error ? <p role="alert">{links.error}</p> :
+      links.specialists?.length ? <ul className="space-y-2">
+        {links.specialists.map(specialist => <li key={specialist.id}>{specialist.fullName}</li>)}
+      </ul> : <p>Sin especialistas vinculados activos.</p>}
+    <nav className="flex gap-4" aria-label="Operaciones auxiliares">
+      <Link to="/admin/appointments">Ir a Agenda</Link>
+      <Link to="/admin/patients">Buscar pacientes</Link>
+    </nav>
+  </section>
+}
+
+function PrototypeAuxiliaryWorkspace() {
   const { currentUser, currentTenant, accounts } = useMockStore()
   if (!currentUser || !currentTenant) return null
 

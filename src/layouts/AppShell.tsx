@@ -4,6 +4,7 @@ import { CloseIcon, LogoutIcon, MenuIcon } from '../design-system/Icons.tsx'
 import { ModalDialog } from '../design-system/ModalDialog.tsx'
 import { useMockStore } from '../mocks/useMockStore.ts'
 import { validatePasswordPolicy } from '../services/identityClient.ts'
+import { integratedProfile } from '../services/integratedProfile.ts'
 
 export interface NavItem {
   to: string
@@ -51,7 +52,9 @@ export function AppShell({
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null)
   const [savingPassword, setSavingPassword] = useState(false)
 
+  const requiresPasswordChange = integratedProfile && Boolean(currentUser?.mustChangePassword)
   const effectivePasswordModalOpen =
+    requiresPasswordChange ||
     passwordModalOpen ||
     (authMode === 'identity' && Boolean(currentUser?.mustChangePassword) && !dismissedTempPrompt)
 
@@ -228,11 +231,12 @@ export function AppShell({
             {passwordSuccess}
           </div>
         ) : null}
-        {children}
+        {!requiresPasswordChange && children}
       </main>
 
       <ModalDialog
         open={effectivePasswordModalOpen}
+        dismissible={!requiresPasswordChange}
         title={
           currentUser?.mustChangePassword
             ? 'Cambio obligatorio de contraseña temporal'
@@ -280,7 +284,11 @@ export function AppShell({
             </p>
           ) : null}
           <div className="flex flex-wrap justify-end gap-3 border-t border-divider pt-4">
-            <button
+            {requiresPasswordChange ? <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink"
+            >Cerrar sesión</button> : <button
               type="button"
               onClick={() => {
                 setPasswordModalOpen(false)
@@ -289,7 +297,7 @@ export function AppShell({
               className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 font-semibold text-ink hover:bg-slate-100"
             >
               Cancelar
-            </button>
+            </button>}
             <button
               type="submit"
               disabled={savingPassword}
