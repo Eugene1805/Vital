@@ -1,3 +1,4 @@
+import { integratedProfile } from '../../services/integratedProfile.ts'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ClinicIcon, EyeIcon, EyeOffIcon, ShieldIcon } from '../../design-system/Icons.tsx'
@@ -69,7 +70,7 @@ export function ClinicLoginPage() {
   const { tenants, authMode, identityApiUrl, loginClinic } = useMockStore()
   const navigate = useNavigate()
 
-  const [clinicSlug, setClinicSlug] = useState('clinica-norte')
+  const [clinicSlug, setClinicSlug] = useState(integratedProfile ? '' : 'clinica-norte')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -330,7 +331,7 @@ export function ClinicLoginPage() {
           </div>
         </section>
 
-        <section className="mt-4 rounded-lg border border-divider bg-surface p-4">
+        {!integratedProfile && <section className="mt-4 rounded-lg border border-divider bg-surface p-4">
           <button
             type="button"
             onClick={() => setShowDemoCases((prev) => !prev)}
@@ -366,7 +367,7 @@ export function ClinicLoginPage() {
               </div>
             </div>
           ) : null}
-        </section>
+        </section>}
       </main>
     </div>
   )

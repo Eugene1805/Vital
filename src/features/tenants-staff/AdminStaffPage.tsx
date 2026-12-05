@@ -8,6 +8,7 @@ import type { AssignableClinicRole, OrgRole, StaffAccount } from '../../domain/t
 import { ROLE_LABELS, canUpdateStaffRoleAndPermissions } from '../../guards/policy.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { validatePasswordPolicy } from '../../services/identityClient.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
 
 type StaffModal =
   | { type: 'create' }
@@ -823,7 +824,7 @@ export function AdminStaffPage() {
                 <span>Asignar responsable principal inicial en alta (CU-02)</span>
               </label>
             ) : null}
-            {role === 'AUXILIAR' ? (
+            {role === (integratedProfile ? 'ESPECIALISTA' : 'AUXILIAR') ? (
               <label className="flex items-center gap-2.5">
                 <input
                   type="checkbox"
@@ -969,7 +970,7 @@ export function AdminStaffPage() {
                   <span>Establecer responsable principal inicial (CU-02)</span>
                 </label>
               ) : null}
-              {editRole === 'AUXILIAR' ? (
+              {editRole === (integratedProfile ? 'ESPECIALISTA' : 'AUXILIAR') ? (
                 <label className="flex items-center gap-2.5">
                   <input
                     type="checkbox"

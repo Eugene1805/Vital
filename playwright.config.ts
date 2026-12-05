@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const externalBaseUrl = process.env.VITAL_E2E_BASE_URL
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -7,7 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: externalBaseUrl ?? 'http://127.0.0.1:5173',
     trace: 'on-first-retry',
   },
   projects: [
@@ -27,7 +29,7 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
+  webServer: externalBaseUrl ? undefined : {
     command: 'npm run dev -- --port 5173 --strictPort --host 127.0.0.1',
     url: 'http://127.0.0.1:5173',
     reuseExistingServer: !process.env.CI,

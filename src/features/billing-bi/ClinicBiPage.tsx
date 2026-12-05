@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
   ClinicKpiKey,
@@ -12,6 +12,7 @@ import { PAYMENT_METHOD_LABELS, evaluateClinicKpis, formatMxn } from '../../guar
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { BiApiError, createBiClient } from '../../services/biClient.ts'
 import { createBillingClient, type BillingAdjustmentDto } from '../../services/billingClient.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
 import { KpiCard } from './KpiCard.tsx'
 
 interface LiveClinicBiState {
@@ -145,6 +146,8 @@ async function fetchLiveClinicBiState(params: {
 export function ClinicBiPage() {
   const {
     currentTenant,
+    identityDirectory,
+    refreshIdentityDirectory,
     authMode,
     biApiUrl,
     billingApiUrl,
@@ -157,8 +160,8 @@ export function ClinicBiPage() {
   const [biClient] = useState(() => createBiClient(biApiUrl))
   const [billingClient] = useState(() => createBillingClient(billingApiUrl))
 
-  const [periodStart, setPeriodStart] = useState('2026-11-01')
-  const [periodEnd, setPeriodEnd] = useState('2026-11-30')
+  const [periodStart, setPeriodStart] = useState(() => integratedProfile ? todayGmt6Date().slice(0, 7) + '-01' : '2026-11-01')
+  const [periodEnd, setPeriodEnd] = useState(() => integratedProfile ? todayGmt6Date() : '2026-11-30')
   const [faultAgenda, setFaultAgenda] = useState(false)
   const [faultClinical, setFaultClinical] = useState(false)
   const [faultBilling, setFaultBilling] = useState(false)
@@ -166,10 +169,15 @@ export function ClinicBiPage() {
   const [liveBiState, setLiveBiState] = useState<LiveClinicBiState | null>(null)
 
   const isLive = authMode === 'identity'
+  const validPeriod = Boolean(periodStart && periodEnd && periodStart <= periodEnd)
   const liveKey =
-    isLive && currentTenant
+    isLive && currentTenant && (!integratedProfile || validPeriod)
       ? `${currentTenant.id}:${periodStart}:${periodEnd}:${faultAgenda}:${faultClinical}:${faultBilling}`
       : ''
+
+  useEffect(() => {
+    if (integratedProfile && isLive) void refreshIdentityDirectory()
+  }, [isLive, refreshIdentityDirectory])
 
   useEffect(() => {
     if (!liveKey) return
@@ -270,7 +278,7 @@ export function ClinicBiPage() {
               className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
+          {!integratedProfile && <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => {
@@ -291,10 +299,10 @@ export function ClinicBiPage() {
             >
               Periodo vacío (probar 0)
             </button>
-          </div>
+          </div>}
         </div>
 
-        <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
+        {!integratedProfile && <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
           <legend className="sr-only">Simulación de indisponibilidad de fuentes de clínica</legend>
           <label className="flex items-center gap-2">
             <input
@@ -320,9 +328,11 @@ export function ClinicBiPage() {
             />
             <span>Simular fallo en Billing</span>
           </label>
-        </fieldset>
+        </fieldset>}
       </section>
 
+      {integratedProfile && !validPeriod ? <p role="alert">Selecciona un periodo válido en GMT-6.</p> :
+        integratedProfile && !activeLive ? <p role="status">Consultando indicadores de la clínica…</p> :
       <div className="grid gap-4 md:grid-cols-2">
         <KpiCard
           title="Actividad de agenda"
@@ -350,7 +360,7 @@ export function ClinicBiPage() {
                 <ul className="space-y-0.5 font-mono text-xs text-ink-muted">
                   {data.bySpecialist.map((s) => (
                     <li key={s.specialistName}>
-                      {s.specialistName}: {s.count}
+                      {identityDirectory?.accounts.find(account => account.id === s.specialistName)?.fullName ?? s.specialistName}: {s.count}
                     </li>
                   ))}
                 </ul>
@@ -399,7 +409,7 @@ export function ClinicBiPage() {
             </div>
           )}
         />
-      </div>
+      </div>}
 
       {isLive && activeLive && activeLive.adjustments.length > 0 ? (
         <section className="rounded-lg border border-divider bg-surface p-4 text-xs">

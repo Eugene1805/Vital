@@ -1,0 +1,22 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+:8080 {
+	handle /health/live {
+		respond 200
+	}
+	handle /health/ready {
+		respond 200
+	}
+	handle /v1/* {
+		reverse_proxy {$VITAL_GATEWAY_UPSTREAM}
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

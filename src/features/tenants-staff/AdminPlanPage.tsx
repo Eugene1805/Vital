@@ -1,8 +1,27 @@
+import { useEffect } from 'react'
 import { formatDateGmt6 } from '../../design-system/gmt6.ts'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
 
 export function AdminPlanPage() {
+  return integratedProfile ? <IntegratedClinicQuota /> : <PrototypePlanPage />
+}
+
+function IntegratedClinicQuota() {
+  const { currentTenant, identityDirectory, identityDirectoryLoading, identityDirectoryError, refreshIdentityDirectory } = useMockStore()
+  useEffect(() => { void refreshIdentityDirectory() }, [refreshIdentityDirectory])
+  return <section className="space-y-4">
+    <h1 className="text-2xl font-semibold">Cuota de personal de {currentTenant?.name}</h1>
+    {identityDirectoryLoading && <p role="status">Consultando la ocupación de cuentas…</p>}
+    {identityDirectoryError && <p role="alert">{identityDirectoryError}</p>}
+    {identityDirectory && !identityDirectoryError && identityDirectory.tenantId === currentTenant?.id &&
+      <p>{identityDirectory.activeCount} de {identityDirectory.maxActiveAccounts} cuentas activas.</p>}
+    <p>La administración de Plataforma gestiona el plan y la vigencia comercial.</p>
+  </section>
+}
+
+function PrototypePlanPage() {
   const { currentTenant, accounts } = useMockStore()
   if (!currentTenant) return null
 

@@ -1,3 +1,4 @@
+import { integratedProfile } from './integratedProfile.ts'
 import type {
   OrgRole,
   ProfessionalAttribution,
@@ -42,6 +43,7 @@ export interface IdentityAccountProfileDto {
   professionalAttribution: ProfessionalAttribution | null
   permissions: StaffPermissions
   linkedSpecialistIds: string[]
+  linkedSpecialists?: Array<{ id: string; fullName: string }> | null
   createdAtGmt6: string
 }
 
@@ -137,11 +139,13 @@ function readImportMetaEnv(key: string): string | undefined {
 }
 
 export function getIdentityApiUrl(): string {
+  if (integratedProfile) return ''
   const configured = readImportMetaEnv('VITE_IDENTITY_API_URL')
   return (configured && configured.trim()) || 'http://localhost:8081'
 }
 
 export function getInitialAuthMode(): IdentityAuthMode {
+  if (integratedProfile) return 'identity'
   if (typeof window !== 'undefined') {
     try {
       const override = window.localStorage.getItem(AUTH_MODE_OVERRIDE_KEY)
@@ -320,6 +324,7 @@ export function createIdentityClient(baseUrl: string) {
     path: string,
     init: RequestInit,
     accessToken?: string,
+    onResponse?: (headers: Headers) => void,
   ): Promise<T> {
     const headers = new Headers(init.headers)
     if (init.body !== undefined && !headers.has('Content-Type')) {
@@ -345,6 +350,7 @@ export function createIdentityClient(baseUrl: string) {
       )
     }
 
+    onResponse?.(response.headers)
     if (response.status === 204) {
       return undefined as T
     }
@@ -364,7 +370,9 @@ export function createIdentityClient(baseUrl: string) {
     return session
   }
 
-  async function requestWithAutoRefresh<T>(path: string, init: RequestInit): Promise<T> {
+  async function requestWithAutoRefresh<T>(
+    path: string, init: RequestInit, onResponse?: (headers: Headers) => void,
+  ): Promise<T> {
     const tokens = loadIdentityTokens()
     if (!tokens) {
       throw new IdentityApiError({
@@ -375,12 +383,12 @@ export function createIdentityClient(baseUrl: string) {
     }
 
     try {
-      return await rawRequest<T>(path, init, tokens.accessToken)
+      return await rawRequest<T>(path, init, tokens.accessToken, onResponse)
     } catch (err) {
       if (err instanceof IdentityApiError && err.problem.status === 401) {
         try {
           const refreshed = await refreshTokens(tokens.refreshToken)
-          return await rawRequest<T>(path, init, refreshed.accessToken)
+          return await rawRequest<T>(path, init, refreshed.accessToken, onResponse)
         } catch (refreshErr) {
           clearIdentityTokens()
           throw refreshErr
@@ -391,6 +399,7 @@ export function createIdentityClient(baseUrl: string) {
   }
 
   return {
+    requestWithAutoRefresh,
     async loginClinic(
       clinicSlug: string,
       email: string,
@@ -435,9 +444,10 @@ export function createIdentityClient(baseUrl: string) {
       }
     },
 
-    getMe(): Promise<IdentityAccountProfileDto> {
+    getMe(signal?: AbortSignal): Promise<IdentityAccountProfileDto> {
       return requestWithAutoRefresh<IdentityAccountProfileDto>('/v1/auth/me', {
         method: 'GET',
+        signal,
       })
     },
 

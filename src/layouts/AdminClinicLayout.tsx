@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { UsersIcon } from '../design-system/Icons.tsx'
 import { useMockStore } from '../mocks/useMockStore.ts'
 import { AppShell } from './AppShell.tsx'
+import { integratedProfile } from '../services/integratedProfile.ts'
 
 export function AdminClinicLayout({ children }: { children: ReactNode }) {
   const { currentUser, currentTenant } = useMockStore()
@@ -16,7 +17,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/staff', label: 'Personal y roles' },
           { to: '/admin/billing', label: 'Billing y cortes' },
           { to: '/admin/bi', label: 'Indicadores BI' },
-          { to: '/admin/plan', label: 'Plan y vigencia' },
+          { to: '/admin/plan', label: integratedProfile ? 'Cuota de personal' : 'Plan y vigencia' },
         ]
       : [
           { to: '/admin/patients', label: 'Pacientes' },
@@ -38,7 +39,9 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           ? `${currentTenant.name} (${currentTenant.slug})`
           : 'Administración del tenant'
       }
-      navItems={navItems}
+      navItems={integratedProfile
+        ? navItems.filter(item => item.to !== '/admin/exceptional-access')
+        : navItems}
     >
       {children}
     </AppShell>
