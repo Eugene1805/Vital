@@ -6,11 +6,20 @@ import { ClinicBiPage } from './features/billing-bi/ClinicBiPage.tsx'
 import { PlatformBiPage } from './features/billing-bi/PlatformBiPage.tsx'
 import { SpecialistCutsPage } from './features/billing-bi/SpecialistCutsPage.tsx'
 import { AppointmentsPage } from './features/clinical-care/AppointmentsPage.tsx'
+import {
+  IntegratedClinicalRecords,
+  IntegratedEncounter,
+  IntegratedOpenNotes,
+  IntegratedRecordEncounters,
+  IntegratedStartEncounter,
+  IntegratedTriage,
+} from './features/clinical-care/IntegratedCare.tsx'
 import { EncounterWorkspacePage } from './features/clinical-care/EncounterWorkspacePage.tsx'
 import { OpenNotesPage } from './features/clinical-care/OpenNotesPage.tsx'
 import { PatientTriagePage } from './features/clinical-care/PatientTriagePage.tsx'
 import { SchedulesPage } from './features/clinical-care/SchedulesPage.tsx'
 import { AdminPatientsPage } from './features/patients-access/AdminPatientsPage.tsx'
+import { IntegratedPatientDetailPage, IntegratedPatientForm, IntegratedPatientsPage } from './features/patients-access/IntegratedPatients.tsx'
 import { ClinicalRecordSpacePage } from './features/patients-access/ClinicalRecordSpacePage.tsx'
 import { ClinicalRecordsListPage } from './features/patients-access/ClinicalRecordsListPage.tsx'
 import { ExceptionalAccessPage } from './features/patients-access/ExceptionalAccessPage.tsx'
@@ -19,6 +28,8 @@ import { PatientCreatePage } from './features/patients-access/PatientCreatePage.
 import { AdminPlanPage } from './features/tenants-staff/AdminPlanPage.tsx'
 import { AdminStaffPage } from './features/tenants-staff/AdminStaffPage.tsx'
 import { PlatformClinicsPage } from './features/tenants-staff/PlatformClinicsPage.tsx'
+import { IntegratedClinicsPage } from './features/tenants-staff/IntegratedClinicsPage.tsx'
+import { integratedProfile } from './services/integratedProfile.ts'
 import { AuxiliaryWorkspacePage } from './features/workspaces/AuxiliaryWorkspacePage.tsx'
 import { ClinicalWorkspacePage } from './features/workspaces/ClinicalWorkspacePage.tsx'
 import { DEV_TOOLS_ENABLED } from './config/devTools.ts'
@@ -41,16 +52,17 @@ function HomeRedirect() {
 
 function PatientCreateLayoutWrapper() {
   const { currentUser } = useMockStore()
+  const form = integratedProfile ? <IntegratedPatientForm /> : <PatientCreatePage />
   if (currentUser?.role === 'ESPECIALISTA') {
     return (
       <ClinicalLayout>
-        <PatientCreatePage />
+        {form}
       </ClinicalLayout>
     )
   }
   return (
     <AdminClinicLayout>
-      <PatientCreatePage />
+      {form}
     </AdminClinicLayout>
   )
 }
@@ -92,7 +104,7 @@ function App() {
             element={
               <RouteGuard scope="PLATFORM">
                 <PlatformLayout>
-                  <PlatformClinicsPage />
+                  {integratedProfile ? <IntegratedClinicsPage /> : <PlatformClinicsPage />}
                 </PlatformLayout>
               </RouteGuard>
             }
@@ -114,7 +126,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
                 <AdminClinicLayout>
-                  <AdminPatientsPage />
+                  {integratedProfile ? <IntegratedPatientsPage /> : <AdminPatientsPage />}
                 </AdminClinicLayout>
               </RouteGuard>
             }
@@ -134,7 +146,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
                 <AdminClinicLayout>
-                  <PatientAdminDetailPage />
+                  {integratedProfile ? <IntegratedPatientDetailPage /> : <PatientAdminDetailPage />}
                 </AdminClinicLayout>
               </RouteGuard>
             }
@@ -145,7 +157,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
                 <AdminClinicLayout>
-                  <ExceptionalAccessPage />
+                  {integratedProfile ? <Navigate to="/admin/patients" replace /> : <ExceptionalAccessPage />}
                 </AdminClinicLayout>
               </RouteGuard>
             }
@@ -233,7 +245,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_AUXILIAR">
                 <AdminClinicLayout>
-                  <PatientTriagePage />
+                  {integratedProfile ? <IntegratedTriage /> : <PatientTriagePage />}
                 </AdminClinicLayout>
               </RouteGuard>
             }
@@ -244,7 +256,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <ClinicalRecordsListPage />
+                  {integratedProfile ? <IntegratedClinicalRecords /> : <ClinicalRecordsListPage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -255,7 +267,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <OpenNotesPage />
+                  {integratedProfile ? <IntegratedOpenNotes /> : <OpenNotesPage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -266,7 +278,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <ClinicalRecordSpacePage />
+                  {integratedProfile ? <IntegratedRecordEncounters /> : <ClinicalRecordSpacePage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -277,7 +289,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <EncounterWorkspacePage />
+                  {integratedProfile ? <IntegratedStartEncounter /> : <EncounterWorkspacePage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -288,7 +300,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <EncounterWorkspacePage />
+                  {integratedProfile ? <IntegratedEncounter /> : <EncounterWorkspacePage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -299,7 +311,7 @@ function App() {
             element={
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
-                  <ClinicalWorkspacePage />
+                  {integratedProfile ? <Navigate to="/clinical/records" replace /> : <ClinicalWorkspacePage />}
                 </ClinicalLayout>
               </RouteGuard>
             }
@@ -311,6 +323,17 @@ function App() {
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
                   <SpecialistCutsPage />
+                </ClinicalLayout>
+              </RouteGuard>
+            }
+          />
+
+          <Route
+            path="/clinical/appointments"
+            element={
+              <RouteGuard scope="CLINIC_CLINICAL">
+                <ClinicalLayout>
+                  {integratedProfile ? <AppointmentsPage /> : <Navigate to="/clinical/schedule" replace />}
                 </ClinicalLayout>
               </RouteGuard>
             }

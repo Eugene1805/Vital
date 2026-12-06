@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   PrescriptionApiError,
   createPrescriptionClient,
@@ -17,6 +17,8 @@ export function PrescriptionHtmlPreviewPanel({
   folio,
   isLive,
 }: PrescriptionHtmlPreviewPanelProps) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [loadedUrl, setLoadedUrl] = useState<string>()
   const [state, setState] = useState<{
     rxId: string
     html: string | null
@@ -96,14 +98,21 @@ export function PrescriptionHtmlPreviewPanel({
       ) : activeState?.html && activeState.blobUrl ? (
         <div className="space-y-2">
           <iframe
+            ref={frame}
             srcDoc={activeState.html}
-            sandbox=""
+            sandbox="allow-same-origin allow-modals"
+            onLoad={() => setLoadedUrl(activeState.blobUrl ?? undefined)}
             width={720}
             height={360}
             title={`Plantilla oficial de receta ${folio}`}
             className="h-80 w-full rounded-md border border-divider bg-white"
           />
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <button type="button" disabled={loadedUrl !== activeState.blobUrl}
+              onClick={() => frame.current?.contentWindow?.print()}
+              className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold">
+              Imprimir receta
+            </button>
             <a
               href={activeState.blobUrl}
               download={`${folio}.html`}

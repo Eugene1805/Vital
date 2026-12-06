@@ -1,3 +1,4 @@
+import { integratedProfile } from './integratedProfile.ts'
 import type {
   ChargeConceptCategory,
   ChargeSheetStatus,
@@ -300,6 +301,7 @@ export const KNOWN_SEEDED_ENCOUNTERS: KnownSeededEncounterOption[] = [
 
 export function getBillingApiUrl(): string {
   const meta = import.meta as { env?: Record<string, string | undefined> }
+  if (integratedProfile) return ""
   const configured = meta.env?.VITE_BILLING_API_URL
   return (configured && configured.trim()) || 'http://localhost:8084'
 }

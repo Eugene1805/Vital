@@ -1,3 +1,4 @@
+import { integratedProfile } from './integratedProfile.ts'
 import type {
   AppointmentActivityData,
   ClinicKpiKey,
@@ -76,6 +77,7 @@ interface RawAppointmentStatusBreakdown {
 
 export function getBiApiUrl(): string {
   const meta = import.meta as { env?: Record<string, string | undefined> }
+  if (integratedProfile) return ""
   const configured = meta.env?.VITE_BI_API_URL
   return (configured && configured.trim()) || 'http://localhost:8087'
 }

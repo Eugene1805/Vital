@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
-import { nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
   ClinicsByStatusData,
@@ -12,6 +12,7 @@ import type {
 import { evaluatePlatformKpis } from '../../guards/billingBi.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { BiApiError, createBiClient } from '../../services/biClient.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
 import { KpiCard } from './KpiCard.tsx'
 
 interface LivePlatformBiState {
@@ -141,15 +142,16 @@ export function PlatformBiPage() {
     studies,
   } = useMockStore()
   const [biClient] = useState(() => createBiClient(biApiUrl))
-  const [periodStart, setPeriodStart] = useState('2026-11-01')
-  const [periodEnd, setPeriodEnd] = useState('2026-11-30')
+  const [periodStart, setPeriodStart] = useState(() => integratedProfile ? todayGmt6Date().slice(0, 7) + '-01' : '2026-11-01')
+  const [periodEnd, setPeriodEnd] = useState(() => integratedProfile ? todayGmt6Date() : '2026-11-30')
   const [faultIdentity, setFaultIdentity] = useState(false)
   const [faultAgenda, setFaultAgenda] = useState(false)
   const [faultDocument, setFaultDocument] = useState(false)
   const [liveBiState, setLiveBiState] = useState<LivePlatformBiState | null>(null)
 
   const isLive = authMode === 'identity' && currentUser?.role === 'SUPER_ADMIN'
-  const liveKey = isLive
+  const validPeriod = Boolean(periodStart && periodEnd && periodStart <= periodEnd)
+  const liveKey = isLive && (!integratedProfile || validPeriod)
     ? `${currentUser.id}:${periodStart}:${periodEnd}:${faultIdentity}:${faultAgenda}:${faultDocument}`
     : ''
 
@@ -291,6 +293,8 @@ export function PlatformBiPage() {
         ) : null}
       </section>
 
+      {integratedProfile && !validPeriod ? <p role="alert">Selecciona un periodo válido en GMT-6.</p> :
+        integratedProfile && !activeLive ? <p role="status">Consultando indicadores globales…</p> :
       <div className="grid gap-4 md:grid-cols-2">
         <KpiCard
           title="Clínicas por estado"
@@ -353,7 +357,7 @@ export function PlatformBiPage() {
             </div>
           )}
         />
-      </div>
+      </div>}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { integratedProfile } from './integratedProfile.ts'
 import type {
   ClinicalStudyDocument,
   DocumentConsumptionData,
@@ -136,6 +137,7 @@ const ACCOUNT_UUID_TO_MOCK: Record<string, string> = {
 
 export function getDocumentsApiUrl(): string {
   const meta = import.meta as { env?: Record<string, string | undefined> }
+  if (integratedProfile) return ""
   const configured = meta.env?.VITE_DOCUMENTS_API_URL
   return (configured && configured.trim()) || 'http://localhost:8085'
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
@@ -12,6 +12,10 @@ import {
 } from '../../guards/clinicalFlow.ts'
 import { getActiveGrantForOperation, isInAuxiliaryOrdinaryScope } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
+import { getPatientIdentity, type PatientSearchItem } from '../../services/clinicalClient.ts'
+import { PatientPicker } from '../patients-access/PatientPicker.tsx'
+import { useLinkedSpecialists } from '../workspaces/useLinkedSpecialists.ts'
 import {
   AgendaApiError,
   createAgendaClient,
@@ -56,6 +60,7 @@ interface AgendaTableRow {
   patientName: string
   patientCode: string
   linkPatientId: string | null
+  clinicalRecordId?: string
   pendingPrimaryAssignment: boolean
   specialistId: string
   specialistName: string
@@ -64,6 +69,9 @@ interface AgendaTableRow {
   allowedNextStatuses: AppointmentStatus[]
   sourceDto: AgendaAppointmentDto | null
 }
+
+const appointmentsPerPage = 10
+type AgendaPatientIdentity = Awaited<ReturnType<typeof getPatientIdentity>>
 
 function AvailabilityHelperBox({
   availability,
@@ -197,6 +205,12 @@ export function AppointmentsPage() {
   const [agendaClient] = useState(() => createAgendaClient(agendaApiUrl))
   const [specialistFilter, setSpecialistFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState<'ALL' | AppointmentStatus>('ALL')
+  const [appointmentPage, setAppointmentPage] = useState(1)
+  const [patientIdentities, setPatientIdentities] = useState<{
+    key: string
+    entries: Record<string, AgendaPatientIdentity | null>
+  }>()
+  const patientCache = useRef<{ scope: string; entries: Map<string, AgendaPatientIdentity> } | null>(null)
   const [statusNote, setStatusNote] = useState('')
   const [viewMode, setViewMode] = useState<DataViewMode>('ready')
   const [banner, setBanner] = useState<{ tone: 'positive' | 'critical'; text: string } | null>(null)
@@ -210,6 +224,7 @@ export function AppointmentsPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [patientId, setPatientId] = useState('')
+  const [selectedPatient, setSelectedPatient] = useState<PatientSearchItem | null>(null)
   const [specialistId, setSpecialistId] = useState('')
   const [scheduledDate, setScheduledDate] = useState('2026-11-20')
   const [scheduledTime, setScheduledTime] = useState('12:00')
@@ -233,7 +248,51 @@ export function AppointmentsPage() {
 
   const tableHeadingId = useId()
   const isLive = authMode === 'identity'
+  const isIntegratedAuxiliary = integratedProfile && currentUser?.role === 'AUXILIAR'
+  const auxiliaryLinks = useLinkedSpecialists(isIntegratedAuxiliary ? currentUser?.id : undefined, currentTenant?.id)
   const liveTenantKey = isLive && currentTenant ? `${currentTenant.id}:${currentUser?.id ?? ''}` : ''
+  const liveItems = liveState?.key === liveTenantKey ? liveState.items : undefined
+  const filteredAppointments = (liveItems ?? []).filter(apt =>
+    (specialistFilter === 'ALL' || isSameSpecialistBff(apt.specialistId, specialistFilter)) &&
+    (statusFilter === 'ALL' || apt.status === statusFilter),
+  ).sort((a, b) => a.scheduledStartGmt6.localeCompare(b.scheduledStartGmt6))
+  const totalPages = Math.max(1, Math.ceil(filteredAppointments.length / appointmentsPerPage))
+  const visiblePage = Math.min(appointmentPage, totalPages)
+  const visibleAppointments = integratedProfile
+    ? filteredAppointments.slice((visiblePage - 1) * appointmentsPerPage, visiblePage * appointmentsPerPage)
+    : filteredAppointments
+  const patientsKey = [...new Set(visibleAppointments.map(apt => apt.patientId))].sort().join(',')
+  const lookupKey = liveTenantKey + ':' + patientsKey
+  const resolvedPatients = patientIdentities?.key === lookupKey
+    ? patientIdentities.entries
+    : undefined
+
+  useEffect(() => {
+    if (!integratedProfile) return
+    if (patientCache.current?.scope !== liveTenantKey) {
+      patientCache.current = { scope: liveTenantKey, entries: new Map() }
+    }
+    if (!patientsKey) return
+    const cache = patientCache.current.entries
+    const controller = new AbortController()
+    const ids = patientsKey.split(',')
+    const entries: Record<string, AgendaPatientIdentity | null> = {}
+    async function load() {
+      for (let index = 0; index < ids.length && !controller.signal.aborted; index += 4) {
+        await Promise.all(ids.slice(index, index + 4).map(async id => {
+          const cached = cache.get(id)
+          const identity = cached ?? await getPatientIdentity(id, controller.signal).catch(() => null)
+          if (identity && !controller.signal.aborted) cache.set(id, identity)
+          entries[id] = identity
+        }))
+      }
+      if (!controller.signal.aborted) {
+        setPatientIdentities({ key: lookupKey, entries })
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [liveTenantKey, lookupKey, patientsKey])
 
   const reloadLiveAppointments = useCallback(async () => {
     if (!isLive || !currentTenant || !currentUser) return
@@ -332,7 +391,16 @@ export function AppointmentsPage() {
   if (!currentUser || !currentTenant) return null
 
   const nowIso = nowGmt6Iso()
-  const activeSpecialists = isLive
+  const integratedSpecialists = currentUser.role === 'ESPECIALISTA'
+    ? [{ id: currentUser.id, fullName: currentUser.fullName, specialty: currentUser.specialty }]
+    : currentUser.role === 'AUXILIAR'
+    ? (auxiliaryLinks?.specialists ?? []).map(specialist => ({ ...specialist, specialty: undefined }))
+    : (identityDirectory?.accounts ?? [])
+        .filter(account => account.role === 'ESPECIALISTA' && account.active)
+        .map(account => ({ id: account.id, fullName: account.fullName, specialty: account.specialty ?? undefined }))
+  const activeSpecialists = integratedProfile
+    ? integratedSpecialists
+    : isLive
     ? resolveActiveSpecialistsBff(currentTenant.id, identityDirectory?.accounts ?? null)
     : accounts
         .filter((a) => a.tenantId === currentTenant.id && a.role === 'ESPECIALISTA' && a.active)
@@ -346,7 +414,7 @@ export function AppointmentsPage() {
       }))
     : accounts.map((a) => ({ id: a.id, fullName: a.fullName, specialty: a.specialty }))
 
-  const agendaAllowedPatients = patients.filter((patient) => {
+  const agendaAllowedPatients = (integratedProfile ? [] : patients).filter((patient) => {
     if (patient.tenantId !== currentTenant.id) return false
     if (currentUser.role === 'ADMIN_CLINICA') return true
     const record = records.find((r) => r.patientId === patient.id)
@@ -371,21 +439,24 @@ export function AppointmentsPage() {
   const liveError = isLive && liveState?.key === liveTenantKey ? liveState.error : null
 
   const rows: AgendaTableRow[] = isLive
-    ? (liveState?.key === liveTenantKey ? liveState.items : [])
-        .filter((apt) => {
-          if (specialistFilter !== 'ALL' && !isSameSpecialistBff(apt.specialistId, specialistFilter)) {
-            return false
-          }
-          if (statusFilter !== 'ALL' && apt.status !== statusFilter) return false
-          return true
-        })
-        .sort((a, b) => a.scheduledStartGmt6.localeCompare(b.scheduledStartGmt6))
+    ? visibleAppointments
         .map((apt) => {
-          const patientInfo = resolvePatientDisplayBff(apt.patientId, patients)
-          const record = patientInfo.linkPatientId
+          const identity = resolvedPatients?.[apt.patientId]
+          const patientInfo = integratedProfile
+            ? {
+                fullName: identity?.fullName ?? (resolvedPatients ? 'Ficha no disponible' : 'Consultando paciente…'),
+                patientCode: identity?.patientCode ?? '',
+                linkPatientId: identity ? apt.patientId : null,
+              }
+            : resolvePatientDisplayBff(apt.patientId, patients)
+          const record = !integratedProfile && patientInfo.linkPatientId
             ? records.find((r) => r.patientId === patientInfo.linkPatientId)
             : undefined
-          const specialistInfo = resolveSpecialistDisplayBff(apt.specialistId, staffForBff)
+          const specialistInfo = integratedProfile
+            ? staffForBff.find(item => item.id === apt.specialistId)
+              ?? activeSpecialists.find(item => item.id === apt.specialistId)
+              ?? { fullName: 'Especialista de la cita' }
+            : resolveSpecialistDisplayBff(apt.specialistId, staffForBff)
           return {
             id: apt.id,
             scheduledStartGmt6: apt.scheduledStartGmt6,
@@ -394,6 +465,7 @@ export function AppointmentsPage() {
             patientName: patientInfo.fullName,
             patientCode: patientInfo.patientCode,
             linkPatientId: patientInfo.linkPatientId,
+            clinicalRecordId: identity?.clinicalRecordId,
             pendingPrimaryAssignment: Boolean(record && !record.primarySpecialistId),
             specialistId: apt.specialistId,
             specialistName: specialistInfo.fullName,
@@ -467,7 +539,8 @@ export function AppointmentsPage() {
 
   const openCreateModal = () => {
     setPatientId(agendaAllowedPatients[0]?.id ?? '')
-    setSpecialistId(activeSpecialists[0]?.id ?? '')
+    setSelectedPatient(null)
+    setSpecialistId(integratedProfile ? '' : activeSpecialists[0]?.id ?? '')
     setScheduledDate(isLive ? nextMondayGmt6() : '2026-11-20')
     setScheduledTime('12:00')
     setDurationMinutes('30')
@@ -705,7 +778,7 @@ export function AppointmentsPage() {
               <select
                 id="agenda-specialist-filter"
                 value={specialistFilter}
-                onChange={(e) => setSpecialistFilter(e.target.value)}
+                onChange={(e) => { setSpecialistFilter(e.target.value); setAppointmentPage(1) }}
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
               >
                 <option value="ALL">Todos los especialistas</option>
@@ -724,7 +797,7 @@ export function AppointmentsPage() {
               <select
                 id="agenda-status-filter"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | AppointmentStatus)}
+                onChange={(e) => { setStatusFilter(e.target.value as 'ALL' | AppointmentStatus); setAppointmentPage(1) }}
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
               >
                 <option value="ALL">Todos los estados</option>
@@ -884,7 +957,7 @@ export function AppointmentsPage() {
                             Historial
                           </button>
                         ) : null}
-                        {apt.linkPatientId ? (
+                        {apt.linkPatientId && currentUser.role !== 'ESPECIALISTA' ? (
                           <Link
                             to={`/admin/patients/${apt.linkPatientId}`}
                             className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-clinical hover:bg-slate-50"
@@ -892,6 +965,13 @@ export function AppointmentsPage() {
                             Ficha
                           </Link>
                         ) : null}
+                        {apt.clinicalRecordId && currentUser.role === 'ESPECIALISTA' && <>
+                          <Link to={`/clinical/records/${apt.clinicalRecordId}`}>Expediente</Link>
+                          {apt.status !== 'CANCELADA' && apt.status !== 'NO_ASISTIO' &&
+                            <Link to={`/clinical/records/${apt.clinicalRecordId}/encounters/new?appointment=${apt.id}`}>
+                              Iniciar atención
+                            </Link>}
+                        </>}
                       </div>
                     </td>
                   </tr>
@@ -901,6 +981,15 @@ export function AppointmentsPage() {
           </table>
         </div>
       )}
+      {integratedProfile && totalPages > 1 && <nav className="flex items-center gap-4" aria-label="Páginas de citas">
+        <button type="button" disabled={visiblePage === 1} onClick={() => setAppointmentPage(visiblePage - 1)}>
+          Anterior
+        </button>
+        <span>Página {visiblePage} de {totalPages}</span>
+        <button type="button" disabled={visiblePage === totalPages} onClick={() => setAppointmentPage(visiblePage + 1)}>
+          Siguiente
+        </button>
+      </nav>}
 
       {/* Modal Nueva cita */}
       <ModalDialog
@@ -910,7 +999,10 @@ export function AppointmentsPage() {
         onClose={() => setCreateOpen(false)}
       >
         <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4 text-sm">
-          <div>
+          {integratedProfile ? <PatientPicker selected={selectedPatient} onSelect={patient => {
+            setSelectedPatient(patient)
+            setPatientId(patient.patientId)
+          }} /> : <div>
             <label htmlFor="apt-patient" className="block font-semibold text-ink">
               Paciente en ámbito autorizado
             </label>
@@ -926,18 +1018,24 @@ export function AppointmentsPage() {
                 </option>
               ))}
             </select>
-          </div>
+          </div>}
 
           <div>
             <label htmlFor="apt-specialist" className="block font-semibold text-ink">
               Especialista
             </label>
+            {isIntegratedAuxiliary && (auxiliaryLinks?.error
+              ? <p role="alert">{auxiliaryLinks.error}</p>
+              : !auxiliaryLinks ? <p role="status">Consultando especialistas vinculados…</p>
+              : !auxiliaryLinks.specialists?.length ? <p>Sin especialistas vinculados activos.</p> : null)}
             <select
               id="apt-specialist"
               value={specialistId}
               onChange={(e) => setSpecialistId(e.target.value)}
+              required
               className="mt-1 w-full rounded-md border px-3 py-2"
             >
+              {integratedProfile && <option value="">Selecciona un especialista</option>}
               {activeSpecialists.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.fullName} ({s.specialty ?? 'General'})
@@ -1027,7 +1125,7 @@ export function AppointmentsPage() {
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (integratedProfile && (!patientId || !specialistId))}
               className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
             >
               Programar cita

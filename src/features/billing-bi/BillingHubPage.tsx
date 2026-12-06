@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { Link } from 'react-router'
+import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
 import type {
@@ -22,6 +23,8 @@ import {
   isInAuxiliaryOrdinaryScope,
 } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { integratedProfile } from '../../services/integratedProfile.ts'
+import { useLinkedSpecialists } from '../workspaces/useLinkedSpecialists.ts'
 import {
   resolveActiveSpecialistsBff,
   resolvePatientDisplayBff,
@@ -231,6 +234,10 @@ export function BillingHubPage() {
   const [adjError, setAdjError] = useState<string | null>(null)
 
   const isLive = authMode === 'identity'
+  const auxiliaryLinks = useLinkedSpecialists(
+    integratedProfile && currentUser?.role === 'AUXILIAR' ? currentUser.id : undefined, currentTenant?.id,
+  )
+  const [encounterReference, setEncounterReference] = useState('')
   const liveScopeKey =
     isLive && currentTenant && currentUser ? `${currentTenant.id}:${currentUser.id}` : ''
 
@@ -293,8 +300,8 @@ export function BillingHubPage() {
   const nowIso = nowGmt6Iso()
 
   const catalogOptions =
-    isLive && activeLiveSnapshot && activeLiveSnapshot.concepts.length > 0
-      ? activeLiveSnapshot.concepts.map((c) => ({
+    integratedProfile || (isLive && activeLiveSnapshot && activeLiveSnapshot.concepts.length > 0)
+      ? (activeLiveSnapshot?.concepts ?? []).map((c) => ({
           code: c.code,
           label: c.label,
           category: c.category as ChargeConceptCategory,
@@ -354,7 +361,14 @@ export function BillingHubPage() {
     ? liveCuts.filter((c) => c.status === 'OBSERVADO').length
     : tenantCuts.filter((c) => c.status === 'OBSERVADO').length
 
-  const tenantSpecialists = isLive
+  const knownSpecialists = currentUser.role === 'AUXILIAR' ? auxiliaryLinks?.specialists ?? [] :
+    (identityDirectory?.accounts ?? []).filter(account => account.role === 'ESPECIALISTA')
+  const liveSpecialistIds = new Set([...knownSpecialists.map(person => person.id), ...livePayments.map(payment => payment.specialistId)])
+  const specialistName = (id: string) => knownSpecialists.find(person => person.id === id)?.fullName ??
+    liveCuts.find(cut => cut.specialistId === id)?.specialistName ?? 'Especialista de la atención'
+  const tenantSpecialists = integratedProfile
+    ? [...liveSpecialistIds].map(id => ({ id, fullName: specialistName(id), specialty: undefined }))
+    : isLive
     ? resolveActiveSpecialistsBff(currentTenant.id, identityDirectory?.accounts ?? null).map((s) => ({
         id: s.id,
         fullName: s.fullName,
@@ -364,7 +378,7 @@ export function BillingHubPage() {
         .filter((a) => a.tenantId === currentTenant.id && a.role === 'ESPECIALISTA')
         .map((a) => ({ id: a.id, fullName: a.fullName, specialty: a.specialty }))
 
-  const seededEncountersWithoutSheet = isLive
+  const seededEncountersWithoutSheet = isLive && !integratedProfile
     ? KNOWN_SEEDED_ENCOUNTERS.filter(
         (opt) => !liveSheets.some((s) => s.encounterId.toLowerCase() === opt.encounterId.toLowerCase()),
       )
@@ -385,7 +399,8 @@ export function BillingHubPage() {
   }
 
   const seedDefaultDraftItems = () => {
-    const defConcept = catalogOptions[0] ?? BILLABLE_CONCEPTS[0]
+    const defConcept = catalogOptions[0]
+    if (!defConcept) { setDraftItems([]); return }
     setDraftItems([
       {
         id: `line-${lineSeq}`,
@@ -425,19 +440,18 @@ export function BillingHubPage() {
     } else {
       seedDefaultDraftItems()
     }
-    const encDisplay = resolveEncounterDisplayBff(encounterId, encounters)
     setChargeModalError(null)
     setChargeTarget({
       encounterId: toBillingEncounterUuid(encounterId),
-      encounterLabel: encDisplay.displayId,
+      encounterLabel: integratedProfile ? encounterId : resolveEncounterDisplayBff(encounterId, encounters).displayId,
     })
   }
 
   const handleAddConceptLine = () => {
     const concept =
       catalogOptions.find((c) => c.code === selectedConceptCode) ??
-      catalogOptions[0] ??
-      BILLABLE_CONCEPTS[0]
+      catalogOptions[0]
+    if (!concept) return
     setDraftItems((prev) => [
       ...prev,
       {
@@ -656,8 +670,8 @@ export function BillingHubPage() {
         ),
       ) ?? tenantSpecialists[0]
     const specId = defaultSpec?.id ?? ''
-    const start = '2026-11-01'
-    const end = '2026-11-30'
+    const end = integratedProfile ? todayGmt6Date() : '2026-11-30'
+    const start = integratedProfile ? end.slice(0, 7) + '-01' : '2026-11-01'
     const eligible = specId ? getUnassignedPaymentsForSpecialist(specId, start, end) : []
     setCutSpecialistId(specId)
     setCutStartDate(start)
@@ -1033,6 +1047,21 @@ export function BillingHubPage() {
                 </p>
               </div>
 
+              {integratedProfile && <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+                event.preventDefault()
+                const id = encounterReference.trim().toLowerCase()
+                openManageChargesLive(id, liveSheets.find(sheet => sheet.encounterId === id) ?? null)
+              }}>
+                <label className="text-sm font-semibold">Referencia de atención
+                  <input className="block rounded-md border px-3 py-2 font-mono" value={encounterReference}
+                    required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                    onChange={event => setEncounterReference(event.target.value)} />
+                </label>
+                <button className="rounded-md border px-3 py-2" disabled={submitting || !catalogOptions.length}>
+                  Abrir hoja de cargos
+                </button>
+              </form>}
+
               {isLive && seededEncountersWithoutSheet.length > 0 ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-divider bg-slate-50 p-4 text-xs sm:flex-row sm:items-end">
                   <div className="flex-1">
@@ -1232,23 +1261,24 @@ export function BillingHubPage() {
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono text-xs font-bold text-clinical">
-                                {patient.patientCode}
+                                {!integratedProfile && patient.patientCode}
                               </span>
-                              <span className="font-bold text-ink">{patient.fullName}</span>
+                              {integratedProfile ? <Link to={'/admin/patients/' + sheet.patientId}>Ficha del paciente</Link> :
+                                <span className="font-bold text-ink">{patient.fullName}</span>}
                               <span className="font-mono text-xs text-ink-muted">
-                                ({encMeta.displayId})
+                                ({integratedProfile ? sheet.encounterId : encMeta.displayId})
                               </span>
                             </div>
                             <p className="mt-1 text-xs text-ink-muted">
-                              Especialista: <strong className="text-ink">{specialist.fullName}</strong>
+                              Especialista: <strong className="text-ink">{integratedProfile ? specialistName(sheet.specialistId) : specialist.fullName}</strong>
                               {specialist.specialty ? ` (${specialist.specialty})` : ''} · Actualizada:{' '}
                               {formatDateTimeGmt6(sheet.updatedAtGmt6)}
                             </p>
                             <div className="mt-2 flex flex-wrap gap-2">
-                              <StatusBadge
+                              {!integratedProfile && <><StatusBadge
                                 tone={encMeta.encounterStatus === 'FINALIZADA' ? 'positive' : 'warning'}
                                 label={`Atención: ${encMeta.encounterStatus}`}
-                              />
+                              /></>}
                               <StatusBadge
                                 tone={encMeta.noteStatus === 'CERRADA' ? 'positive' : 'info'}
                                 label={`Nota: ${encMeta.noteStatus}`}
@@ -1321,7 +1351,7 @@ export function BillingHubPage() {
                               >
                                 Devolver a abierta
                               </button>
-                              {encMeta.encounterStatus === 'FINALIZADA' ? (
+                              {integratedProfile || encMeta.encounterStatus === 'FINALIZADA' ? (
                                 <button
                                   type="button"
                                   disabled={submitting}
@@ -1413,10 +1443,11 @@ export function BillingHubPage() {
                                 </th>
                                 <td data-label="Paciente y especialista">
                                   <p className="font-semibold text-ink">
-                                    {patient.patientCode} · {patient.fullName}
+                                    {integratedProfile ? <Link to={'/admin/patients/' + pay.patientId}>Ficha del paciente</Link> :
+                                      `${patient.patientCode} · ${patient.fullName}`}
                                   </p>
                                   <p className="text-xs text-ink-muted">
-                                    {specialist.fullName} · Cobró: {pay.collectedByName}
+                                    {integratedProfile ? specialistName(pay.specialistId) : specialist.fullName} · Cobró: {pay.collectedByName}
                                   </p>
                                 </td>
                                 <td data-label="Método">{PAYMENT_METHOD_LABELS[pay.method]}</td>

@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test'
+
+test('finaliza una atención sin cita y recupera y cierra su borrador por separado', async ({ page, request }) => {
+  const { VITAL_FIXTURE_CLINIC_EMAIL: email, VITAL_FIXTURE_CLINIC_PASSWORD: password,
+    VITAL_FIXTURE_TENANT_SLUG: slug, VITAL_FIXTURE_SPECIALIST_ID: specialistId,
+    VITAL_FIXTURE_SPECIALIST_EMAIL: specialistEmail, VITAL_FIXTURE_SPECIALIST_PASSWORD: specialistPassword } = process.env
+  test.skip(process.env.VITE_VITAL_INTEGRATED !== 'true' ||
+    ![email, password, slug, specialistId, specialistEmail, specialistPassword].every(Boolean),
+  'Requiere cuentas sintéticas de administrador y especialista.')
+
+  const login = await request.post('/v1/auth/login', { data: { clinicSlug: slug, email, password } })
+  expect(login.status()).toBe(200)
+  const headers = { Authorization: 'Bearer ' + (await login.json()).accessToken }
+  const suffix = Date.now()
+  const created = await request.post('/v1/patients', { headers,
+    data: { givenNames: 'Paciente Atención ' + suffix, firstSurname: 'Sintético', birthDate: '1988-04-09' } })
+  expect(created.status()).toBe(201)
+  const patient = await created.json()
+  const assigned = await request.post('/v1/clinical-records/' + patient.clinicalRecordId + '/primary-assignment',
+    { headers, data: { specialistAccountId: specialistId } })
+  expect(assigned.status()).toBe(201)
+
+  await page.goto('/login')
+  await page.locator('#clinic-slug').fill(slug!)
+  await page.locator('input[type=email]').fill(specialistEmail!)
+  await page.locator('#clinic-password').fill(specialistPassword!)
+  await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
+  await expect(page).toHaveURL(/\/clinical\//)
+  await page.getByRole('link', { name: 'Mis expedientes' }).click()
+  await page.getByLabel('Nombre o código del paciente').fill(patient.patientCode)
+  await page.getByRole('button', { name: 'Buscar paciente' }).click()
+  await page.getByRole('button', { name: new RegExp(patient.patientCode) }).click()
+  await page.getByRole('link', { name: 'Abrir expediente' }).click()
+  await expect(page.getByRole('heading', { name: 'Expediente de ' + patient.fullName })).toBeVisible()
+  await page.getByRole('button', { name: 'Registrar antecedente' }).click()
+  await page.getByLabel('Descripción del antecedente').fill('Antecedente sintético original.')
+  await page.getByRole('button', { name: 'Guardar registro' }).click()
+  await expect(page.getByText('Antecedente sintético original.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Corregir antecedente' }).click()
+  await page.getByLabel('Descripción del antecedente').fill('Antecedente sintético corregido.')
+  await page.getByLabel('Motivo del cambio').fill('Aclaración del registro sintético.')
+  await page.getByRole('button', { name: 'Guardar corrección' }).click()
+  await expect(page.getByText('Antecedente sintético corregido.', { exact: true })).toBeVisible()
+  const previous = page.getByRole('listitem').filter({ hasText: 'Antecedente sintético original.' })
+  await expect(previous.getByText(/Sustituido/)).toBeVisible()
+
+  const reason = 'Atención sin cita ' + suffix
+  await page.getByRole('link', { name: 'Iniciar atención sin cita' }).click()
+  await page.getByLabel('Motivo de atención').fill(reason)
+  await page.getByRole('button', { name: 'Iniciar atención', exact: true }).click()
+  await page.getByLabel('Categoría').selectOption({ label: 'Solicitud de estudios' })
+  await page.getByLabel('Descripción de la indicación').fill('Solicitud de estudio sintética.')
+  await page.getByRole('button', { name: 'Registrar indicación' }).click()
+  await expect(page.getByText('Solicitud de estudio sintética.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Nueva nota' }).click()
+  await page.getByLabel('Subjetivo').fill('Borrador sintético inicial.')
+  await page.getByRole('button', { name: 'Guardar borrador' }).click()
+  await expect(page.getByRole('heading', { name: 'Nota en borrador' })).toBeVisible()
+  await page.getByRole('button', { name: 'Finalizar atención' }).click()
+  await expect(page.getByText('Atención finalizada', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Nota en borrador' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Notas abiertas' }).click()
+  await page.getByRole('link', { name: new RegExp(reason) }).click()
+  await expect(page.getByLabel('Subjetivo')).toHaveValue('Borrador sintético inicial.')
+  await page.getByLabel('Subjetivo').fill('Borrador sintético revisado.')
+  await page.getByRole('button', { name: 'Guardar borrador' }).click()
+  await expect(page.getByLabel('Subjetivo')).toHaveValue('Borrador sintético revisado.')
+  await page.getByRole('button', { name: 'Cerrar nota' }).click()
+  await expect(page.getByRole('heading', { name: /Nota cerrada/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver adendas' }).click()
+  await page.getByLabel('Motivo de la adenda').fill('Ampliación sintética')
+  await page.getByLabel('Contenido de la adenda').fill('Información adicional sintética.')
+  await page.getByRole('button', { name: 'Guardar adenda' }).click()
+  await expect(page.getByText('Información adicional sintética.', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Borrador sintético revisado.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Solicitud de estudio sintética.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar nota' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Volver al expediente' }).click()
+  const timeline = page.getByRole('region', { name: 'Historial cronológico' })
+  await expect(timeline.getByText(/Adenda de nota/)).toBeVisible()
+  await expect(timeline.getByText(/Antecedente corregido/)).toBeVisible()
+  await page.getByRole('link', { name: 'Notas abiertas' }).click()
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: new RegExp(reason) })).toHaveCount(0)
+})
