@@ -112,6 +112,7 @@ jobs:
           image="${IMAGE_NAME}:${GITHUB_SHA}"
           test "$(docker image inspect --format='{{.Config.User}}' "$image")" = '10001:10001'
           docker run -d --rm --name vital-ci -p 127.0.0.1::8080 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
             -e VITAL_GATEWAY_UPSTREAM=http://127.0.0.1:8081 "$image"
           trap 'docker rm -f vital-ci >/dev/null 2>&1 || true' EXIT
           base_url="http://$(docker port vital-ci 8080/tcp)"
