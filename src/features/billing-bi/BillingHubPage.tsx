@@ -48,8 +48,8 @@ import {
 type BillingTabKey = 'charges' | 'cuts'
 
 const BILLING_TABS: Array<{ key: BillingTabKey; label: string }> = [
-  { key: 'charges', label: 'Cargos y cobros (CU-20 / CU-21)' },
-  { key: 'cuts', label: 'Cortes por especialista (CU-22 / PC-05)' },
+  { key: 'charges', label: 'Cargos y cobros' },
+  { key: 'cuts', label: 'Cortes por especialista' },
 ]
 
 interface LiveBillingSnapshot {
@@ -111,7 +111,6 @@ function cutTone(status: SpecialistCutStatus): BadgeTone {
 async function fetchLiveBillingSnapshot(
   billingClient: ReturnType<typeof createBillingClient>,
   scopeKey: string,
-  billingApiUrl: string,
 ): Promise<LiveBillingSnapshot> {
   try {
     const [catalogRes, sheetsRes, paymentsRes, cutsRes, adjustmentsRes] = await Promise.all([
@@ -149,7 +148,7 @@ async function fetchLiveBillingSnapshot(
     const message =
       err instanceof BillingApiError
         ? err.problem.message
-        : `No fue posible conectar con saas-billing en ${billingApiUrl}.`
+        : 'No fue posible consultar la información de cobranza.'
 
     return {
       key: scopeKey,
@@ -244,9 +243,9 @@ export function BillingHubPage() {
 
   const reloadLiveBilling = useCallback(async () => {
     if (!liveScopeKey) return
-    const next = await fetchLiveBillingSnapshot(billingClient, liveScopeKey, billingApiUrl)
+    const next = await fetchLiveBillingSnapshot(billingClient, liveScopeKey)
     setLiveSnapshot(next)
-  }, [billingApiUrl, billingClient, liveScopeKey])
+  }, [billingClient, liveScopeKey])
 
   useEffect(() => {
     if (isLive && currentUser?.role === 'ADMIN_CLINICA') {
@@ -258,7 +257,7 @@ export function BillingHubPage() {
     if (!liveScopeKey) return
     let cancelled = false
 
-    void fetchLiveBillingSnapshot(billingClient, liveScopeKey, billingApiUrl).then((next) => {
+    void fetchLiveBillingSnapshot(billingClient, liveScopeKey).then((next) => {
       if (!cancelled) {
         setLiveSnapshot(next)
       }
@@ -280,18 +279,18 @@ export function BillingHubPage() {
     return (
       <div className="space-y-6">
         <div className="border-b border-divider pb-5">
-          <p className="font-mono text-xs font-medium text-clinical">CU-20 A1 · CU-21 A6</p>
+          <p className="text-xs font-medium text-clinical">Cobranza no habilitada</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Billing, cobros y cortes
+            Cobranza, cobros y cortes
           </h1>
         </div>
         <div className="rounded-lg border border-blue-300 bg-info-bg p-6 text-info-ink">
           <StatusBadge tone="info" label="No aplica" />
           <h2 className="mt-3 text-lg font-bold">
-            Clínica sin Billing de pacientes habilitado
+            Clínica sin cobranza a pacientes habilitada
           </h2>
           <p className="mt-1 text-sm">
-            {currentTenant.name} opera sin el módulo económico opcional. Las atenciones clínicas (`CU-03`) y la consulta de agenda (`CU-18`) continúan funcionando normalmente sin requerir cargos ni cobros.
+            {currentTenant.name} opera sin el módulo económico opcional. Las atenciones clínicas y la consulta de agenda continúan funcionando normalmente sin requerir cargos ni cobros.
           </p>
         </div>
       </div>
@@ -481,7 +480,7 @@ export function BillingHubPage() {
       setChargeTarget(null)
       setBanner({
         tone: 'positive',
-        text: 'Hoja de cargos guardada en estado ABIERTA. Confirma revisión para habilitar cobro (CU-20).',
+        text: 'Hoja de cargos guardada en estado ABIERTA. Confirma revisión para habilitar cobro.',
       })
       return
     }
@@ -502,13 +501,13 @@ export function BillingHubPage() {
       setChargeTarget(null)
       setBanner({
         tone: 'positive',
-        text: 'Hoja de cargos persistida en saas-billing (ABIERTA). Confirma revisión para habilitar cobro (CU-20).',
+        text: 'Hoja de cargos guardada en estado ABIERTA. Confirma revisión para habilitar cobro.',
       })
     } catch (err) {
       setChargeModalError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible guardar la hoja de cargos en saas-billing.',
+          : 'No fue posible guardar la hoja de cargos.',
       )
     } finally {
       setSubmitting(false)
@@ -521,7 +520,7 @@ export function BillingHubPage() {
       decision.allowed
         ? {
             tone: 'positive',
-            text: 'Hoja marcada como REVISADA. Ya permite registrar cobro completo si la atención está FINALIZADA (CU-21).',
+            text: 'Hoja marcada como REVISADA. Ya permite registrar cobro completo si la atención está FINALIZADA.',
           }
         : { tone: 'critical', text: decision.message },
     )
@@ -534,7 +533,7 @@ export function BillingHubPage() {
       await reloadLiveBilling()
       setBanner({
         tone: 'positive',
-        text: 'Hoja marcada como REVISADA en saas-billing. Ya permite registrar cobro completo si la atención está FINALIZADA (CU-21).',
+        text: 'Hoja marcada como REVISADA. Ya permite registrar cobro completo si la atención está FINALIZADA.',
       })
     } catch (err) {
       setBanner({
@@ -565,7 +564,7 @@ export function BillingHubPage() {
       await reloadLiveBilling()
       setBanner({
         tone: 'positive',
-        text: 'Hoja devuelta a estado ABIERTA en saas-billing para corrección antes de cobrar.',
+        text: 'Hoja devuelta a estado ABIERTA para corrección antes de cobrar.',
       })
     } catch (err) {
       setBanner({
@@ -615,7 +614,7 @@ export function BillingHubPage() {
       setPaymentTarget(null)
       setBanner({
         tone: 'positive',
-        text: 'Cobro completo registrado en GMT-6. Hoja actualizada a COBRADA sin modificar el estado de la nota clínica.',
+        text: 'Cobro completo registrado. Hoja actualizada a COBRADA sin modificar el estado de la nota clínica.',
       })
       return
     }
@@ -636,13 +635,13 @@ export function BillingHubPage() {
       setPaymentTarget(null)
       setBanner({
         tone: 'positive',
-        text: `Cobro completo ${created.folio} registrado en saas-billing (GMT-6). Hoja actualizada a COBRADA sin exigir nota clínica cerrada.`,
+        text: `Cobro completo ${created.folio} registrado. Hoja actualizada a COBRADA sin exigir nota clínica cerrada.`,
       })
     } catch (err) {
       setPayError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible registrar el cobro completo en saas-billing.',
+          : 'No fue posible registrar el cobro completo.',
       )
     } finally {
       setSubmitting(false)
@@ -701,7 +700,7 @@ export function BillingHubPage() {
       setPrepCutOpen(false)
       setBanner({
         tone: 'positive',
-        text: 'Corte preparado en estado PREPARADO (GMT-6). Queda pendiente de revisión del especialista en CU-23.',
+        text: 'Corte preparado en estado PREPARADO. Queda pendiente de revisión del especialista.',
       })
       return
     }
@@ -718,13 +717,13 @@ export function BillingHubPage() {
       setPrepCutOpen(false)
       setBanner({
         tone: 'positive',
-        text: `Corte ${created.folio} preparado en saas-billing (estado PREPARADO, GMT-6). Queda pendiente de revisión del especialista en CU-23.`,
+        text: `Corte ${created.folio} preparado en estado PREPARADO. Queda pendiente de revisión del especialista.`,
       })
     } catch (err) {
       setPrepCutError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible preparar el corte en saas-billing.',
+          : 'No fue posible preparar el corte.',
       )
     } finally {
       setSubmitting(false)
@@ -757,7 +756,7 @@ export function BillingHubPage() {
         text:
           err instanceof BillingApiError
             ? err.problem.message
-            : 'No fue posible cargar el detalle del corte desde saas-billing.',
+            : 'No fue posible cargar el detalle del corte.',
       })
     } finally {
       setSubmitting(false)
@@ -809,7 +808,7 @@ export function BillingHubPage() {
       setReviseError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible actualizar el corte en saas-billing.',
+          : 'No fue posible actualizar el corte.',
       )
     } finally {
       setSubmitting(false)
@@ -839,11 +838,11 @@ export function BillingHubPage() {
       return
     }
     if (!Number.isFinite(delta) || delta === 0) {
-      setAdjError('Indica un monto de ajuste (Delta MXN) distinto de cero.')
+      setAdjError('Indica un monto de ajuste distinto de cero.')
       return
     }
     if (!adjReason.trim()) {
-      setAdjError('El motivo del ajuste compensatorio es obligatorio (D-BI-01).')
+      setAdjError('El motivo del ajuste compensatorio es obligatorio.')
       return
     }
 
@@ -865,7 +864,7 @@ export function BillingHubPage() {
       setAdjError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible registrar el ajuste compensatorio en saas-billing.',
+          : 'No fue posible registrar el ajuste compensatorio.',
       )
     } finally {
       setSubmitting(false)
@@ -932,27 +931,24 @@ export function BillingHubPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="font-mono text-xs font-medium text-clinical">
-          CU-20 · CU-21 · CU-22 · PC-05
+        <p className="text-xs font-medium text-clinical">
+          Administración económica
         </p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Cargos, cobros completos y cortes (GMT-6)
+          Cargos, cobros completos y cortes
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Operación económica administrativa sin acceso al contenido de notas clínicas. Solo cobros completos (`efectivo`, `tarjeta`, `transferencia`) sobre atención finalizada y hoja revisada.
+          Operación económica administrativa con separación del expediente clínico. Solo cobros completos (efectivo, tarjeta, transferencia) sobre atención finalizada y hoja revisada.
         </p>
       </div>
 
       {isLive ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
-          <span>
-            Conectado a <strong className="font-mono">saas-billing</strong> ({billingApiUrl})
-          </span>
+        <div className="flex justify-end">
           <button
             type="button"
             disabled={liveLoading || submitting}
             onClick={() => void reloadLiveBilling()}
-            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
           >
             Recargar datos
           </button>
@@ -997,13 +993,13 @@ export function BillingHubPage() {
 
       {liveLoading ? (
         <div className="rounded-lg border border-divider bg-surface p-6 text-sm text-ink-muted">
-          Cargando hojas de cargo, cobros y cortes desde saas-billing...
+          Cargando hojas de cargo, cobros y cortes...
         </div>
       ) : (
         <div className="rounded-lg border border-divider bg-surface">
           <div
             role="tablist"
-            aria-label="Secciones de Billing y Cortes"
+            aria-label="Secciones de cobranza y cortes"
             className="vital-tablist px-2 pt-2"
           >
             {BILLING_TABS.map((tab, index) => {
@@ -1034,7 +1030,7 @@ export function BillingHubPage() {
             })}
           </div>
 
-          {/* TAB 1: CU-20 y CU-21 */}
+          {/* TAB 1: Cargos y cobros */}
           <div
             role="tabpanel"
             aria-labelledby="billing-tab-charges"
@@ -1044,10 +1040,10 @@ export function BillingHubPage() {
             <div className="space-y-6 p-5">
               <div>
                 <h2 className="text-lg font-bold text-ink">
-                  Hojas de cargo por atención médica (CU-20 / CU-21)
+                  Hojas de cargo por atención médica
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  La vista muestra únicamente metadatos administrativos de la atención. Un borrador clínico abierto no impide cobrar si la atención está FINALIZADA y los cargos están en estado REVISADA.
+                  La vista muestra únicamente información administrativa de la atención. Un borrador clínico abierto no impide cobrar si la atención está FINALIZADA y los cargos están en estado REVISADA.
                 </p>
               </div>
 
@@ -1070,7 +1066,7 @@ export function BillingHubPage() {
                 <div className="flex flex-col gap-3 rounded-lg border border-divider bg-slate-50 p-4 text-xs sm:flex-row sm:items-end">
                   <div className="flex-1">
                     <label htmlFor="live-new-sheet-encounter" className="block font-semibold text-ink">
-                      Inicializar hoja de cargo para atención sin cargos previos (CU-20)
+                      Inicializar hoja de cargo para atención sin cargos previos
                     </label>
                     <select
                       id="live-new-sheet-encounter"
@@ -1191,7 +1187,7 @@ export function BillingHubPage() {
                                 onClick={() => openManageChargesMock(enc)}
                                 className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
                               >
-                                Gestionar cargos (CU-20)
+                                Gestionar cargos
                               </button>
                             ) : null}
 
@@ -1205,7 +1201,7 @@ export function BillingHubPage() {
                                   Confirmar cargos revisados
                                 </button>
                                 <span className="text-xs font-medium text-warning-ink">
-                                  Confirma REVISADA antes de habilitar el cobro (CU-21 A2).
+                                  Confirma REVISADA antes de habilitar el cobro.
                                 </span>
                               </>
                             ) : null}
@@ -1225,11 +1221,11 @@ export function BillingHubPage() {
                                     onClick={() => openPaymentModalMock(enc)}
                                     className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
                                   >
-                                    Registrar cobro completo (CU-21)
+                                    Registrar cobro completo
                                   </button>
                                 ) : (
                                   <span className="text-xs font-medium text-warning-ink">
-                                    Cobro bloqueado hasta que el especialista finalice la atención (CU-21 A1).
+                                    Cobro bloqueado hasta que el especialista finalice la atención.
                                   </span>
                                 )}
                               </>
@@ -1242,7 +1238,7 @@ export function BillingHubPage() {
                 )
               ) : liveSheets.length === 0 ? (
                 <p className="rounded-md border border-divider bg-slate-50 p-4 text-sm text-ink-muted">
-                  No existen hojas de cargo visibles en tu ámbito autorizado dentro de saas-billing.
+                  No hay hojas de cargo registradas por el momento.
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -1325,7 +1321,7 @@ export function BillingHubPage() {
                               onClick={() => openManageChargesLive(sheet.encounterId, sheet)}
                               className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100 disabled:opacity-60"
                             >
-                              Gestionar cargos (CU-20)
+                              Gestionar cargos
                             </button>
                           ) : null}
 
@@ -1340,7 +1336,7 @@ export function BillingHubPage() {
                                 Confirmar cargos revisados
                               </button>
                               <span className="text-xs font-medium text-warning-ink">
-                                Confirma REVISADA antes de habilitar el cobro (CU-21 A2).
+                                Confirma REVISADA antes de habilitar el cobro.
                               </span>
                             </>
                           ) : null}
@@ -1362,11 +1358,11 @@ export function BillingHubPage() {
                                   onClick={() => openPaymentModalLive(sheet)}
                                   className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
                                 >
-                                  Registrar cobro completo (CU-21)
+                                  Registrar cobro completo
                                 </button>
                               ) : (
                                 <span className="text-xs font-medium text-warning-ink">
-                                  Cobro bloqueado hasta que el especialista finalice la atención (CU-21 A1).
+                                  Cobro bloqueado hasta que el especialista finalice la atención.
                                 </span>
                               )}
                             </>
@@ -1379,7 +1375,7 @@ export function BillingHubPage() {
               )}
 
               <section className="space-y-3">
-                <h3 className="text-base font-bold text-ink">Cobros completos registrados (GMT-6)</h3>
+                <h3 className="text-base font-bold text-ink">Cobros completos registrados</h3>
                 <div
                   tabIndex={0}
                   role="region"
@@ -1388,7 +1384,7 @@ export function BillingHubPage() {
                 >
                   <table className="vital-table">
                     <caption id={tableHeadingId} className="sr-only">
-                      Historial de cobros completos registrados en GMT-6
+                      Historial de cobros completos registrados
                     </caption>
                     <thead>
                       <tr>
@@ -1474,7 +1470,7 @@ export function BillingHubPage() {
             </div>
           </div>
 
-          {/* TAB 2: CU-22 y PC-05 Cortes */}
+          {/* TAB 2: Cortes por especialista */}
           <div
             role="tabpanel"
             aria-labelledby="billing-tab-cuts"
@@ -1485,10 +1481,10 @@ export function BillingHubPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-lg font-bold text-ink">
-                    Cortes por especialista (CU-22 · PC-05)
+                    Cortes por especialista
                   </h2>
                   <p className="text-xs text-ink-muted">
-                    Reúne cobros disponibles por periodo (`GMT-6`) evitando doble contabilización y atiende discrepancias devueltas en estado OBSERVADO.
+                    Reúne cobros disponibles por periodo evitando doble contabilización y atiende discrepancias devueltas en estado OBSERVADO.
                   </p>
                 </div>
                 <button
@@ -1497,7 +1493,7 @@ export function BillingHubPage() {
                   onClick={openPrepareCutModal}
                   className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-xs font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
                 >
-                  Preparar nuevo corte (CU-22)
+                  Preparar nuevo corte
                 </button>
               </div>
 
@@ -1507,7 +1503,7 @@ export function BillingHubPage() {
                     Cortes observados con discrepancia reportada ({observedCutsCount})
                   </p>
                   <p className="mt-1 text-xs">
-                    Corrige los cobros incluidos o periodos con nota trazable para reenviarlos a estado PREPARADO (PC-05).
+                    Corrige los cobros incluidos o periodos con una nota de ajuste para reenviarlos a estado PREPARADO.
                   </p>
                 </div>
               ) : null}
@@ -1538,7 +1534,7 @@ export function BillingHubPage() {
                             <th scope="row" className="text-left">
                               <p className="font-mono text-xs font-bold text-ink">{cut.folio}</p>
                               <p className="font-mono text-xs text-ink-muted">
-                                {cut.periodStartGmt6} a {cut.periodEndGmt6} (GMT-6)
+                                {cut.periodStartGmt6} a {cut.periodEndGmt6}
                               </p>
                             </th>
                             <td data-label="Especialista">
@@ -1596,7 +1592,7 @@ export function BillingHubPage() {
                               <th scope="row" className="text-left">
                                 <p className="font-mono text-xs font-bold text-ink">{cut.folio}</p>
                                 <p className="font-mono text-xs text-ink-muted">
-                                  {cut.periodStartGmt6} a {cut.periodEndGmt6} (GMT-6)
+                                  {cut.periodStartGmt6} a {cut.periodEndGmt6}
                                 </p>
                               </th>
                               <td data-label="Especialista">
@@ -1658,10 +1654,10 @@ export function BillingHubPage() {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h3 className="text-base font-bold text-ink">
-                        Ajustes compensatorios vinculados (D-BI-01 · D-BI-03)
+                        Ajustes compensatorios vinculados
                       </h3>
                       <p className="text-xs text-ink-muted">
-                        Se muestran por separado sin alterar folios originales ni netear KPIs base de `CU-16`. Emisión exclusiva de `ADMIN_CLINICA`.
+                        Se muestran por separado sin alterar folios originales ni modificar indicadores base. Emisión exclusiva del Administrador de Clínica.
                       </p>
                     </div>
                     {currentUser.role === 'ADMIN_CLINICA' ? (
@@ -1717,10 +1713,10 @@ export function BillingHubPage() {
         </div>
       )}
 
-      {/* Modal CU-20 Gestionar cargos */}
+      {/* Modal Gestionar cargos */}
       <ModalDialog
         open={Boolean(chargeTarget)}
-        title={`Gestionar cargos y consumos (${chargeTarget?.encounterLabel ?? ''}) (CU-20)`}
+        title={`Gestionar cargos y consumos (${chargeTarget?.encounterLabel ?? ''})`}
         description="Guarda los conceptos en estado ABIERTA. No equivale a control físico de inventario."
         onClose={() => setChargeTarget(null)}
       >
@@ -1860,10 +1856,10 @@ export function BillingHubPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-21 Cobro completo */}
+      {/* Modal Cobro completo */}
       <ModalDialog
         open={Boolean(paymentTarget)}
-        title="Registrar cobro completo a paciente (CU-21)"
+        title="Registrar cobro completo a paciente"
         description="Solo se admiten cobros por el total exacto. No requiere cierre de nota clínica."
         onClose={() => setPaymentTarget(null)}
       >
@@ -1924,11 +1920,11 @@ export function BillingHubPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-22 Preparar nuevo corte */}
+      {/* Modal Preparar nuevo corte */}
       <ModalDialog
         open={prepCutOpen}
-        title="Preparar corte por especialista (CU-22)"
-        description="Solo lista cobros sin corte previo asignado dentro del periodo GMT-6 seleccionado."
+        title="Preparar corte por especialista"
+        description="Solo lista cobros sin corte previo asignado dentro del periodo seleccionado."
         onClose={() => setPrepCutOpen(false)}
       >
         <form onSubmit={(e) => void handlePrepCutSubmit(e)} className="space-y-4 text-sm">
@@ -1953,7 +1949,7 @@ export function BillingHubPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="cut-start" className="block font-semibold text-ink">
-                Desde (GMT-6)
+                Desde
               </label>
               <input
                 id="cut-start"
@@ -1965,7 +1961,7 @@ export function BillingHubPage() {
             </div>
             <div>
               <label htmlFor="cut-end" className="block font-semibold text-ink">
-                Hasta (GMT-6)
+                Hasta
               </label>
               <input
                 id="cut-end"
@@ -2048,10 +2044,10 @@ export function BillingHubPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal PC-05 / CU-22 Corregir corte OBSERVADO o PREPARADO */}
+      {/* Modal Corregir corte OBSERVADO o PREPARADO */}
       <ModalDialog
         open={Boolean(reviseTargetCut)}
-        title={`Corregir y reenviar corte ${reviseTargetCut?.folio ?? ''} (CU-22 · PC-05)`}
+        title={`Corregir y reenviar corte ${reviseTargetCut?.folio ?? ''}`}
         description="Registra una nota de corrección trazable y devuelve el corte a estado PREPARADO."
         onClose={() => setReviseTargetCut(null)}
       >
@@ -2067,7 +2063,7 @@ export function BillingHubPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="rev-start" className="block font-semibold text-ink">
-                  Desde (GMT-6)
+                  Desde
                 </label>
                 <input
                   id="rev-start"
@@ -2079,7 +2075,7 @@ export function BillingHubPage() {
               </div>
               <div>
                 <label htmlFor="rev-end" className="block font-semibold text-ink">
-                  Hasta (GMT-6)
+                  Hasta
                 </label>
                 <input
                   id="rev-end"

@@ -50,7 +50,7 @@ test('programa la primera cita sin asignación y conserva su historial', async (
   const reason = 'Primera cita sintética ' + Date.now()
   await dialog.getByLabel('Motivo administrativo').fill(reason)
   await dialog.getByRole('button', { name: 'Programar cita' }).click()
-  await expect(page.getByText(/^Cita registrada en saas-agenda/)).toBeVisible()
+  await expect(page.getByText(/^Cita registrada en estado PROGRAMADA/)).toBeVisible()
 
   const row = await findAppointment(page, reason)
   await expect(row.getByText('PROGRAMADA', { exact: true })).toBeVisible()

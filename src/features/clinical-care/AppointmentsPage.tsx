@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
@@ -88,7 +89,7 @@ function AvailabilityHelperBox({
   if (loading) {
     return (
       <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-ink-muted">
-        Consultando disponibilidad real del especialista en GMT-6...
+        Consultando disponibilidad del especialista...
       </div>
     )
   }
@@ -120,7 +121,7 @@ function AvailabilityHelperBox({
         </span>
         {availability.workingBlocks.length > 0 ? (
           <span className="font-mono text-ink-muted">
-            {availability.workingBlocks.map((b) => `${b.startTime}-${b.endTime}`).join(' · ')} GMT-6
+            {availability.workingBlocks.map((b) => `${b.startTime}-${b.endTime}`).join(' · ')}
           </span>
         ) : null}
       </div>
@@ -303,10 +304,10 @@ export function AppointmentsPage() {
       const msg =
         err instanceof AgendaApiError
           ? err.problem.message
-          : `No fue posible conectar con saas-agenda en ${agendaApiUrl}.`
+          : 'No fue posible consultar la agenda en este momento.'
       setLiveState({ key: scopeKey, items: [], error: msg })
     }
-  }, [agendaApiUrl, agendaClient, currentTenant, currentUser, isLive])
+  }, [agendaClient, currentTenant, currentUser, isLive])
 
   useEffect(() => {
     if (isLive && currentUser?.role === 'ADMIN_CLINICA') {
@@ -331,14 +332,14 @@ export function AppointmentsPage() {
         const msg =
           err instanceof AgendaApiError
             ? err.problem.message
-            : `No fue posible conectar con saas-agenda en ${agendaApiUrl}.`
+            : 'No fue posible consultar la agenda en este momento.'
         setLiveState({ key: scopeKey, items: [], error: msg })
       })
 
     return () => {
       cancelled = true
     }
-  }, [agendaApiUrl, agendaClient, currentTenant, currentUser, isLive])
+  }, [agendaClient, currentTenant, currentUser, isLive])
 
   const activeAvailSpecialistId = createOpen
     ? specialistId
@@ -569,13 +570,13 @@ export function AppointmentsPage() {
         setCreateOpen(false)
         setBanner({
           tone: 'positive',
-          text: 'Cita registrada en saas-agenda en estado PROGRAMADA (GMT-6). Recuerda que una cita no equivale a atención clínica.',
+          text: 'Cita registrada en estado PROGRAMADA. Una cita no equivale a una atención clínica.',
         })
       } catch (err) {
         setFormError(
           err instanceof AgendaApiError
             ? err.problem.message
-            : 'No fue posible programar la cita en saas-agenda.',
+            : 'No fue posible programar la cita.',
         )
       } finally {
         setSubmitting(false)
@@ -597,7 +598,7 @@ export function AppointmentsPage() {
     setCreateOpen(false)
     setBanner({
       tone: 'positive',
-      text: 'Cita registrada en estado PROGRAMADA (GMT-6). Recuerda que una cita no equivale a atención clínica.',
+      text: 'Cita registrada en estado PROGRAMADA. Una cita no equivale a una atención clínica.',
     })
   }
 
@@ -628,12 +629,12 @@ export function AppointmentsPage() {
         setLiveAvailState(null)
         await reloadLiveAppointments()
         setRescheduleTarget(null)
-        setBanner({ tone: 'positive', text: 'Horario de cita actualizado en saas-agenda (GMT-6).' })
+        setBanner({ tone: 'positive', text: 'Horario de cita actualizado correctamente.' })
       } catch (err) {
         setRescheduleError(
           err instanceof AgendaApiError
             ? err.problem.message
-            : 'No fue posible reprogramar la cita en saas-agenda.',
+            : 'No fue posible reprogramar la cita.',
         )
       } finally {
         setSubmitting(false)
@@ -647,7 +648,7 @@ export function AppointmentsPage() {
       return
     }
     setRescheduleTarget(null)
-    setBanner({ tone: 'positive', text: 'Horario de cita actualizado en GMT-6.' })
+    setBanner({ tone: 'positive', text: 'Horario de cita actualizado correctamente.' })
   }
 
   const handleTransition = async (apt: AgendaTableRow, nextStatus: AppointmentStatus) => {
@@ -668,7 +669,7 @@ export function AppointmentsPage() {
         await reloadLiveAppointments()
         setBanner({
           tone: 'positive',
-          text: `Estado de cita actualizado a ${nextStatus} en saas-agenda. La atención clínica (CU-03 / CU-19) sigue siendo independiente.`,
+          text: `Estado de cita actualizado a ${nextStatus}. La atención clínica sigue siendo independiente.`,
         })
       } catch (err) {
         setBanner({
@@ -691,7 +692,7 @@ export function AppointmentsPage() {
     }
     setBanner({
       tone: 'positive',
-      text: `Estado de cita actualizado a ${nextStatus}. La atención clínica (CU-03) sigue siendo independiente.`,
+      text: `Estado de cita actualizado a ${nextStatus}. La atención clínica sigue siendo independiente.`,
     })
   }
 
@@ -714,20 +715,16 @@ export function AppointmentsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">CU-18 · AGENDA INTERNA</p>
+          <p className="text-xs font-medium text-clinical">Gestión de citas</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Agenda interna de citas (GMT-6)
+            Agenda interna de citas
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Catálogo cerrado de estados administrativos y validación de horarios laborales por clínica/especialista. Completar una cita no crea atención clínica (CU-03), preparación preliminar (CU-19) ni acceso médico (CU-10).
+            Programación y seguimiento de citas conforme a los horarios configurados de la clínica y sus especialistas.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <StatusBadge
-            tone={isLive ? 'info' : 'neutral'}
-            label={isLive ? 'Agenda API (.NET 10)' : 'Modo Mock local'}
-          />
           {currentUser.role === 'ADMIN_CLINICA' ? (
             <Link
               to="/admin/schedules"
@@ -770,7 +767,10 @@ export function AppointmentsPage() {
 
       <section className="rounded-lg border border-divider bg-surface p-4">
         <search>
-          <form onSubmit={(e) => e.preventDefault()} className="grid gap-3 md:grid-cols-3">
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            className={DEV_TOOLS_ENABLED ? 'grid gap-3 md:grid-cols-3' : 'grid gap-3 md:grid-cols-2'}
+          >
             <div>
               <label htmlFor="agenda-specialist-filter" className="block text-xs font-semibold text-ink">
                 Especialista
@@ -792,7 +792,7 @@ export function AppointmentsPage() {
 
             <div>
               <label htmlFor="agenda-status-filter" className="block text-xs font-semibold text-ink">
-                Estado cerrado de cita
+                Estado de cita
               </label>
               <select
                 id="agenda-status-filter"
@@ -810,28 +810,30 @@ export function AppointmentsPage() {
               </select>
             </div>
 
-            {!integratedProfile && <div>
-              <label htmlFor="agenda-view-mode" className="block text-xs font-semibold text-ink">
-                Estado de vista
-              </label>
-              <select
-                id="agenda-view-mode"
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ready">Datos disponibles</option>
-                <option value="loading">Simular carga</option>
-                <option value="error">Simular error</option>
-              </select>
-            </div>}
+            {DEV_TOOLS_ENABLED ? (
+              <div>
+                <label htmlFor="agenda-view-mode" className="block text-xs font-semibold text-ink">
+                  Estado de vista
+                </label>
+                <select
+                  id="agenda-view-mode"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                  className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                >
+                  <option value="ready">Datos disponibles</option>
+                  <option value="loading">Simular carga</option>
+                  <option value="error">Simular error</option>
+                </select>
+              </div>
+            ) : null}
           </form>
         </search>
 
         {isLive && currentUser.role !== 'ESPECIALISTA' ? (
           <div className="mt-3 border-t border-divider pt-3">
             <label htmlFor="agenda-status-note" className="block text-xs font-semibold text-ink">
-              Nota opcional para cancelación o cambio de estado (D-AG-04)
+              Nota opcional para cancelación o cambio de estado
             </label>
             <input
               id="agenda-status-note"
@@ -849,13 +851,13 @@ export function AppointmentsPage() {
         <StateView
           mode="loading"
           title="Consultando agenda interna..."
-          message="Sincronizando bloques horarios en GMT-6."
+          message="Cargando disponibilidad y citas programadas."
         />
       ) : viewMode === 'error' || liveError ? (
         <StateView
           mode="error"
           title="No fue posible cargar la agenda"
-          message={liveError ?? 'Fallo simulado del servicio Agenda.'}
+          message={liveError ?? 'No fue posible consultar la agenda en este momento.'}
           onRetry={() => {
             if (viewMode === 'error') setViewMode('ready')
             else void reloadLiveAppointments()
@@ -876,11 +878,11 @@ export function AppointmentsPage() {
         >
           <table className="vital-table">
             <caption id={tableHeadingId} className="sr-only">
-              Citas internas de la clínica en horario GMT-6
+              Citas internas de la clínica
             </caption>
             <thead>
               <tr>
-                <th scope="col">Horario (GMT-6)</th>
+                <th scope="col">Horario</th>
                 <th scope="col">Paciente y expediente</th>
                 <th scope="col">Especialista y motivo</th>
                 <th scope="col">Estado cita</th>
@@ -992,8 +994,8 @@ export function AppointmentsPage() {
       {/* Modal Nueva cita */}
       <ModalDialog
         open={createOpen}
-        title="Programar cita interna (CU-18)"
-        description="Valida jornada laboral, fecha futura (en API) y conflictos con citas activas del especialista en GMT-6."
+        title="Programar cita interna"
+        description="Valida jornada laboral, fecha futura y conflictos con citas activas del especialista."
         onClose={() => setCreateOpen(false)}
       >
         <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4 text-sm">
@@ -1045,7 +1047,7 @@ export function AppointmentsPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="apt-date" className="block font-semibold text-ink">
-                Fecha (GMT-6)
+                Fecha
               </label>
               <input
                 id="apt-date"
@@ -1058,7 +1060,7 @@ export function AppointmentsPage() {
             </div>
             <div>
               <label htmlFor="apt-time" className="block font-semibold text-ink">
-                Hora (GMT-6)
+                Hora
               </label>
               <input
                 id="apt-time"
@@ -1135,7 +1137,7 @@ export function AppointmentsPage() {
       {/* Modal Reprogramar */}
       <ModalDialog
         open={Boolean(rescheduleTarget)}
-        title="Reprogramar cita (GMT-6)"
+        title="Reprogramar cita"
         description={rescheduleTarget?.reason}
         onClose={() => setRescheduleTarget(null)}
       >
@@ -1246,7 +1248,7 @@ export function AppointmentsPage() {
                 <span className="font-semibold text-ink">Estado actual:</span> {detailTarget.status}
               </p>
               <p>
-                <span className="font-semibold text-ink">Ventana GMT-6:</span>{' '}
+                <span className="font-semibold text-ink">Horario programado:</span>{' '}
                 {formatDateTimeGmt6(detailTarget.scheduledStartGmt6)} ({detailTarget.durationMinutes} min)
               </p>
               <p>

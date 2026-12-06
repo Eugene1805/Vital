@@ -21,7 +21,7 @@ export function RouteGuard({ scope, children }: RouteGuardProps) {
     return (
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-xl px-4 py-12 text-center">
         <p role="status" className="text-sm font-medium text-ink-muted">
-          Verificando sesión vigente en Identity...
+          Verificando sesión vigente...
         </p>
       </main>
     )
@@ -47,7 +47,7 @@ export function RouteGuard({ scope, children }: RouteGuardProps) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="font-mono text-xs font-medium text-critical-ink">
-              CONTROL TRANSVERSAL CU-10 ({decision.code})
+              ACCESO RESTRINGIDO
             </p>
             <h1 className="mt-1 text-xl font-bold text-ink">Acceso denegado a esta vista</h1>
             <p className="mt-2 text-sm text-ink-muted">{decision.message}</p>

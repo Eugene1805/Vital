@@ -136,7 +136,7 @@ function findEnvelope<TKey extends string, TData>(
       status: 'UNAVAILABLE',
       data: null,
       evaluatedAtGmt6,
-      reason: `El indicador ${backendKey} no fue devuelto por saas-business-intelligence.`,
+      reason: 'El indicador solicitado no se encuentra disponible en este momento.',
     }
   }
 
@@ -347,7 +347,7 @@ export function createBiClient(baseUrl: string) {
         parseBiProblemDetails(
           response.status,
           payload,
-          `Error en saas-business-intelligence (${response.status}).`,
+          `No fue posible consultar los indicadores (${response.status}).`,
         ),
       )
     }
@@ -361,7 +361,7 @@ export function createBiClient(baseUrl: string) {
       throw new BiApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'No existe sesión JWT activa para consultar saas-business-intelligence.',
+        message: 'Tu sesión no está activa. Inicia sesión nuevamente.',
       })
     }
 

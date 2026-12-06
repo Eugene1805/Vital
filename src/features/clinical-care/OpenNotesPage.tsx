@@ -22,7 +22,7 @@ export function OpenNotesPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="font-mono text-xs font-medium text-clinical">CU-03 · BANDEJA PRIVADA</p>
+        <p className="text-xs font-medium text-clinical">Bandeja personal</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">Notas clínicas abiertas</h1>
         <p className="mt-1 text-sm text-ink-muted">
           Tus notas en estado BORRADOR (visibles únicamente para ti). Tener borradores abiertos no bloquea registrar nuevas atenciones ni finalizarlas.

@@ -32,24 +32,24 @@ test.describe('Vital Oleada 1 E2E', () => {
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page.getByText('Ingresa el correo electrónico de tu cuenta.')).toBeVisible()
 
-    // Abrir casos de prueba ficticios y probar clínica suspendida (CU-13 A3)
-    await page.getByRole('button', { name: /Cuentas ficticias y casos de prueba/i }).click()
+    // Abrir casos de prueba y probar clínica suspendida
+    await page.getByRole('button', { name: /Cuentas de prueba/i }).click()
     await page.getByRole('button', { name: /Admin en clínica SUSPENDIDA/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page.getByRole('alert')).toContainText('SUSPENDIDA')
 
-    // Probar cuenta desactivada (CU-13 A3)
+    // Probar cuenta desactivada
     await page.getByRole('button', { name: /Dr\. Vega \(cuenta desactivada\)/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page.getByRole('alert')).toContainText('desactivada')
 
-    // Probar aislamiento entre clínicas (CU-13 A2)
+    // Probar aislamiento entre clínicas
     await page.getByRole('button', { name: /Dra\. Mendoza Valle usada en Norte/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page.getByRole('alert')).toContainText('Credenciales inválidas')
 
-    // Acceso válido como AdminClinica
-    await page.getByRole('button', { name: /AdminClinica \(Clínica Norte\)/i }).click()
+    // Acceso válido como Administrador de Clínica
+    await page.getByRole('button', { name: /Administrador \(Clínica Norte\)/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
 
     await expect(page).toHaveURL(/\/admin\/staff$/)
@@ -62,8 +62,8 @@ test.describe('Vital Oleada 1 E2E', () => {
     const errors = trackBrowserErrors(page)
 
     await page.goto('/login')
-    await page.getByRole('button', { name: /Cuentas ficticias y casos de prueba/i }).click()
-    await page.getByRole('button', { name: /AdminClinica \(Clínica Norte\)/i }).click()
+    await page.getByRole('button', { name: /Cuentas de prueba/i }).click()
+    await page.getByRole('button', { name: /Administrador \(Clínica Norte\)/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page).toHaveURL(/\/admin\/staff$/)
 
@@ -119,19 +119,19 @@ test.describe('Vital Oleada 1 E2E', () => {
     await page.getByRole('button', { name: 'Ingresar a Plataforma' }).click()
 
     await expect(page).toHaveURL(/\/platform\/clinics$/)
-    await expect(page.getByRole('heading', { name: /Clínicas \(tenants\) y planes SaaS/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Clínicas y planes/i })).toBeVisible()
     await expectNoHorizontalOverflow(page)
 
-    // Registrar nueva clínica simulando fallo en Identity -> PENDIENTE_ADMIN (CU-11 A3)
+    // Registrar nueva clínica simulando fallo en habilitación -> PENDIENTE_ADMIN
     await page.getByRole('button', { name: 'Registrar clínica' }).click()
     const createDialog = page.locator('dialog[open]')
     await expect(createDialog).toBeVisible()
 
     await createDialog.getByLabel(/Nombre de la clínica/i).fill('Clínica Prueba E2E')
-    await createDialog.getByLabel(/Identificador \(slug\)/i).fill('clinica-e2e')
+    await createDialog.getByLabel(/Identificador de clínica/i).fill('clinica-e2e')
     await createDialog.getByLabel(/Nombre completo/i).fill('Lic. Demo E2E')
     await createDialog.getByLabel(/Correo institucional/i).fill('admin@e2e.vital.demo')
-    await createDialog.getByRole('checkbox', { name: /Simular fallo parcial en Identity/i }).check()
+    await createDialog.getByRole('checkbox', { name: /Simular fallo parcial en habilitación inicial/i }).check()
     await createDialog.getByRole('button', { name: 'Confirmar registro' }).click()
 
     const e2eRow = page.locator('tbody tr', { hasText: 'clinica-e2e' })
@@ -143,11 +143,11 @@ test.describe('Vital Oleada 1 E2E', () => {
     await retryDialog.getByRole('button', { name: 'Reintentar y habilitar administrador' }).click()
     await expect(e2eRow).toContainText('ACTIVA')
 
-    // Probar bloqueo transversal CU-10 vía DevRoleSwitcher
+    // Probar bloqueo transversal vía DevRoleSwitcher
     await page.getByRole('button', { name: 'Cambiar rol (Demo)' }).click()
     await page.getByRole('button', { name: /Probar bloqueo de ruta prohibida/i }).click()
     await expect(page.getByRole('heading', { name: 'Acceso denegado a esta vista' })).toBeVisible()
-    await expect(page.getByText(/CONTROL TRANSVERSAL CU-10/i)).toBeVisible()
+    await expect(page.getByText(/ACCESO RESTRINGIDO/i)).toBeVisible()
 
     await page.getByRole('link', { name: 'Ir a mi espacio autorizado' }).click()
     await expect(page).toHaveURL(/\/platform\/clinics$/)

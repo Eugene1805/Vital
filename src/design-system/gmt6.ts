@@ -75,7 +75,7 @@ export function formatDateTimeGmt6(iso: string): string {
   const year = shifted.getUTCFullYear()
   const hh = pad2(shifted.getUTCHours())
   const mm = pad2(shifted.getUTCMinutes())
-  return `${day} ${month} ${year}, ${hh}:${mm} GMT-6`
+  return `${day} ${month} ${year}, ${hh}:${mm}`
 }
 
 /** Formatea una fecha YYYY-MM-DD sin corrimiento por zona horaria local. */
@@ -87,5 +87,5 @@ export function formatDateGmt6(dateStr: string): string {
   const [, year, monthStr, day] = match
   const monthIndex = Number(monthStr) - 1
   const monthLabel = MONTHS_ES[monthIndex] ?? monthStr
-  return `${day} ${monthLabel} ${year} (GMT-6)`
+  return `${day} ${monthLabel} ${year}`
 }

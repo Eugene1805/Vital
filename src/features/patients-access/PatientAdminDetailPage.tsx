@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateGmt6, formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { LockIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
@@ -121,7 +122,7 @@ export function PatientAdminDetailPage() {
           error:
             err instanceof DocumentsApiError
               ? err.problem.message
-              : `No fue posible consultar tus estudios en ${documentsApiUrl}.`,
+              : 'No fue posible consultar los estudios en este momento.',
         })
       })
 
@@ -141,7 +142,7 @@ export function PatientAdminDetailPage() {
           </div>
           <div>
             <p className="font-mono text-xs font-semibold text-critical-ink">
-              CONTROL TRANSVERSAL CU-10 ({readAccess.allowed ? 'NOT_FOUND' : readAccess.code})
+              ACCESO RESTRINGIDO
             </p>
             <h1 className="mt-1 text-xl font-bold text-ink">
               No es posible abrir la ficha administrativa
@@ -296,7 +297,7 @@ export function PatientAdminDetailPage() {
     setModal(null)
     setBanner({
       tone: 'positive',
-      text: 'Responsable principal inicial asignado (CU-02). No se contabiliza como reasignación CU-24.',
+      text: 'Responsable principal inicial asignado.',
     })
   }
 
@@ -311,7 +312,7 @@ export function PatientAdminDetailPage() {
     setModal(null)
     setBanner({
       tone: 'positive',
-      text: 'Responsable principal reasignado (CU-24 candidato). El titular anterior perdió el permiso derivado del vínculo previo.',
+      text: 'Responsable principal reasignado. El titular anterior perdió el acceso al expediente.',
     })
   }
 
@@ -326,7 +327,7 @@ export function PatientAdminDetailPage() {
     setModal(null)
     setBanner({
       tone: 'positive',
-      text: 'Especialista tratante adicional vinculado al expediente (CU-02 / PC-02).',
+      text: 'Especialista tratante adicional vinculado al expediente.',
     })
   }
 
@@ -358,7 +359,7 @@ export function PatientAdminDetailPage() {
     setModalError(null)
     if (isLive) {
       if (!selectedStudyFile) {
-        setModalError('Debes seleccionar un archivo PDF válido (CU-04 A1).')
+        setModalError('Debes seleccionar un archivo PDF válido.')
         return
       }
       setStudySubmitting(true)
@@ -377,13 +378,13 @@ export function PatientAdminDetailPage() {
         setDocsRefreshKey((k) => k + 1)
         setBanner({
           tone: 'positive',
-          text: `Estudio PDF "${studyTitle || studyFileName}" cargado en saas-documents sin exponer el Espacio Clínico.`,
+          text: `Estudio PDF "${studyTitle || studyFileName}" cargado correctamente al expediente.`,
         })
       } catch (err) {
         setModalError(
           err instanceof DocumentsApiError
             ? err.problem.message
-            : 'No fue posible cargar el estudio PDF en saas-documents.',
+            : 'No fue posible cargar el estudio PDF.',
         )
       } finally {
         setStudySubmitting(false)
@@ -442,15 +443,17 @@ export function PatientAdminDetailPage() {
               to="/admin/billing"
               className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-slate-100"
             >
-              Cargos y cobros (CU-20)
+              Cargos y cobros
             </Link>
           ) : null}
-          <Link
-            to={`/clinical/records/${record.id}`}
-            className="inline-flex min-h-11 items-center rounded-md border border-amber-700 bg-warning-bg px-3.5 py-2 text-xs font-semibold text-warning-ink hover:bg-amber-100"
-          >
-            Comprobar bloqueo Espacio Clínico (CU-10)
-          </Link>
+          {DEV_TOOLS_ENABLED ? (
+            <Link
+              to={`/clinical/records/${record.id}`}
+              className="inline-flex min-h-11 items-center rounded-md border border-amber-700 bg-warning-bg px-3.5 py-2 text-xs font-semibold text-warning-ink hover:bg-amber-100"
+            >
+              Comprobar bloqueo Espacio Clínico
+            </Link>
+          ) : null}
         </div>
       </div>
 
@@ -526,7 +529,7 @@ export function PatientAdminDetailPage() {
         <section className="rounded-lg border border-divider bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-ink">
-              Responsable principal del expediente (CU-02 / CU-24)
+              Responsable principal del expediente
             </h2>
             <StatusBadge
               tone={primarySpecialist ? 'positive' : 'warning'}
@@ -553,11 +556,11 @@ export function PatientAdminDetailPage() {
                   }}
                   className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
                 >
-                  Reasignar responsable (CU-24 candidato)
+                  Reasignar responsable
                 </button>
               ) : (
                 <p className="text-xs text-ink-muted">
-                  Solo AdminClinica puede reasignar al responsable principal vigente.
+                  Solo el Administrador de Clínica puede reasignar al responsable principal vigente.
                 </p>
               )}
             </div>
@@ -577,7 +580,7 @@ export function PatientAdminDetailPage() {
                   }}
                   className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
                 >
-                  Asignar responsable inicial (CU-02)
+                  Asignar responsable inicial
                 </button>
               ) : null}
             </div>
@@ -585,15 +588,15 @@ export function PatientAdminDetailPage() {
         </section>
       </div>
 
-      {/* Bloque 3: Tratantes adicionales (CU-02 / PC-02) */}
+      {/* Bloque 3: Tratantes adicionales */}
       <section className="rounded-lg border border-divider bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-ink">
-              Especialistas tratantes adicionales (CU-02 · PC-02)
+              Especialistas tratantes adicionales
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Pueden consultar notas cerradas de otras especialidades en el Espacio Clínico sin cambiar al principal. Solo AdminClinica vincula o desvincula.
+              Pueden consultar notas cerradas de otras especialidades en el Espacio Clínico sin cambiar al principal. Solo el Administrador de Clínica vincula o desvincula.
             </p>
           </div>
           {canManageTreating ? (
@@ -644,7 +647,7 @@ export function PatientAdminDetailPage() {
 
       {/* Bloque 4: Historial administrativo de asignaciones */}
       <section className="rounded-lg border border-divider bg-surface p-5">
-        <h2 className="text-lg font-bold text-ink">Historial de asignaciones del expediente (GMT-6)</h2>
+        <h2 className="text-lg font-bold text-ink">Historial de asignaciones del expediente</h2>
         {record.assignmentHistory.length === 0 ? (
           <p className="mt-3 text-sm text-ink-muted">
             Sin asignaciones registradas hasta el momento.
@@ -678,7 +681,7 @@ export function PatientAdminDetailPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-bold text-ink">
-                Operación auxiliar autorizada (CU-19 · CU-04)
+                Operación auxiliar autorizada
               </h2>
               <p className="text-xs text-ink-muted">
                 Prepara al paciente y adjunta estudios en PDF dentro de tu ámbito u autorización excepcional, sin leer notas ni diagnósticos.
@@ -690,7 +693,7 @@ export function PatientAdminDetailPage() {
                   to={`/admin/patients/${patient.id}/triage`}
                   className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
                 >
-                  Preparación preliminar (CU-19)
+                  Preparación preliminar
                 </Link>
               ) : null}
               {canAuxUploadStudy ? (
@@ -699,7 +702,7 @@ export function PatientAdminDetailPage() {
                   onClick={openUploadStudyModal}
                   className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
                 >
-                  Cargar estudio PDF (CU-04)
+                  Cargar estudio PDF
                 </button>
               ) : null}
             </div>
@@ -707,7 +710,7 @@ export function PatientAdminDetailPage() {
 
           {!canAuxPrepare && !canAuxUploadStudy ? (
             <p className="mt-3 rounded-md border border-divider bg-slate-50 p-3 text-xs text-ink-muted">
-              Para preparar al paciente o cargar estudios PDF en esta ficha requieres ámbito ordinario vigente o permiso excepcional aprobado (`PREPARE_PATIENT` / `UPLOAD_STUDY_PDF`).
+              Para preparar al paciente o cargar estudios PDF en esta ficha requieres ámbito ordinario vigente o un permiso excepcional aprobado para esas operaciones.
             </p>
           ) : null}
 
@@ -742,7 +745,7 @@ export function PatientAdminDetailPage() {
       {/* Modal edición administrativa */}
       <ModalDialog
         open={modal?.type === 'editAdmin'}
-        title="Actualizar datos administrativos (CU-01)"
+        title="Actualizar datos administrativos"
         description="Modifica contacto y datos generales sin alterar historia clínica ni notas."
         onClose={() => setModal(null)}
       >
@@ -837,11 +840,11 @@ export function PatientAdminDetailPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-02 asignación inicial */}
+      {/* Modal asignación inicial */}
       <ModalDialog
         open={modal?.type === 'assignInitial'}
-        title="Asignar responsable principal inicial (CU-02)"
-        description="Completa la primera asignación del expediente. No constituye reasignación CU-24."
+        title="Asignar responsable principal inicial"
+        description="Completa la primera asignación del expediente."
         onClose={() => setModal(null)}
       >
         <form onSubmit={handleAssignInitialSubmit} className="space-y-4 text-sm">
@@ -885,10 +888,10 @@ export function PatientAdminDetailPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-24 reasignar principal */}
+      {/* Modal reasignar principal */}
       <ModalDialog
         open={modal?.type === 'reassignPrimary'}
-        title="Reasignar responsable principal (CU-24 candidato)"
+        title="Reasignar responsable principal"
         description={`Responsable vigente: ${primarySpecialist?.fullName ?? ''}`}
         onClose={() => setModal(null)}
       >
@@ -951,10 +954,10 @@ export function PatientAdminDetailPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal PC-02 vincular tratante adicional */}
+      {/* Modal vincular tratante adicional */}
       <ModalDialog
         open={modal?.type === 'addTreating'}
-        title="Vincular especialista tratante adicional (CU-02 · PC-02)"
+        title="Vincular especialista tratante adicional"
         description="Concede acceso clínico vigente como tratante adicional sin modificar al responsable principal."
         onClose={() => setModal(null)}
       >
@@ -999,11 +1002,11 @@ export function PatientAdminDetailPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-04 carga de estudio PDF desde ficha administrativa auxiliar */}
+      {/* Modal carga de estudio PDF desde ficha administrativa auxiliar */}
       <ModalDialog
         open={modal?.type === 'uploadStudy'}
-        title="Cargar estudio diagnóstico en PDF (CU-04)"
-        description="Solo formato PDF en el MVP. Los archivos quedan disponibles para lectura clínica dentro del expediente."
+        title="Cargar estudio diagnóstico en PDF"
+        description="Solo formato PDF. Los archivos quedan disponibles para lectura clínica dentro del expediente."
         onClose={() => setModal(null)}
       >
         <form onSubmit={handleUploadStudySubmit} className="space-y-4 text-sm">

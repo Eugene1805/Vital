@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 
@@ -41,7 +42,7 @@ export function PatientCreatePage() {
   )
 
   const nameError = !fullName.trim() ? 'El nombre completo del paciente es obligatorio.' : undefined
-  const birthError = !birthDateGmt6 ? 'Selecciona la fecha de nacimiento (GMT-6).' : undefined
+  const birthError = !birthDateGmt6 ? 'Selecciona la fecha de nacimiento.' : undefined
   const phoneError = !phone.trim() ? 'Ingresa un teléfono de contacto.' : undefined
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -91,7 +92,7 @@ export function PatientCreatePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="font-mono text-xs font-medium text-clinical">CU-01 + CU-02 (Operación conjunta)</p>
+        <p className="text-xs font-medium text-clinical">Alta de paciente y expediente</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
           Registrar paciente y crear expediente
         </h1>
@@ -102,10 +103,9 @@ export function PatientCreatePage() {
 
       {currentUser.role === 'ESPECIALISTA' ? (
         <div className="rounded-lg border border-blue-300 bg-info-bg p-4 text-sm text-info-ink">
-          <strong>Regla para Especialista registrante (CU-01 A6):</strong> registrar a un paciente
-          crea su expediente como <strong>Pendiente de asignación</strong>, pero{' '}
-          <strong>no</strong> te convierte en responsable principal ni te otorga lectura clínica
-          automática.
+          <strong>Nota importante:</strong> registrar a un paciente crea su expediente como{' '}
+          <strong>Pendiente de asignación</strong>, pero <strong>no</strong> te convierte en
+          responsable principal ni te otorga lectura clínica automática.
         </div>
       ) : null}
 
@@ -117,7 +117,7 @@ export function PatientCreatePage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-xs font-semibold text-positive-ink">
-                ALTA CONJUNTA COMPLETADA ({specialistCreatedResult.patientCode})
+                REGISTRO COMPLETADO ({specialistCreatedResult.patientCode})
               </p>
               <h2 className="mt-1 text-lg font-bold text-ink">
                 Paciente registrado con expediente pendiente de asignación
@@ -127,16 +127,18 @@ export function PatientCreatePage() {
           </div>
           <p className="text-sm text-ink-muted">
             El expediente nació sin responsable principal asignado. Para acceder a su Espacio Clínico
-            debes esperar a que AdminClinica o un auxiliar habilitado te asigne como principal o
-            tratante.
+            debes esperar a que el Administrador de Clínica o un auxiliar habilitado te asigne como
+            principal o tratante.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link
-              to={`/clinical/records/${specialistCreatedResult.recordId}`}
-              className="inline-flex min-h-11 items-center rounded-md border border-amber-700 bg-warning-bg px-4 py-2 text-sm font-semibold text-warning-ink hover:bg-amber-100"
-            >
-              Intentar abrir Espacio Clínico (prueba CU-01 A6)
-            </Link>
+            {DEV_TOOLS_ENABLED ? (
+              <Link
+                to={`/clinical/records/${specialistCreatedResult.recordId}`}
+                className="inline-flex min-h-11 items-center rounded-md border border-amber-700 bg-warning-bg px-4 py-2 text-sm font-semibold text-warning-ink hover:bg-amber-100"
+              >
+                Intentar abrir Espacio Clínico
+              </Link>
+            ) : null}
             <Link
               to="/clinical/records"
               className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white hover:bg-clinical-hover"
@@ -186,7 +188,7 @@ export function PatientCreatePage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="patient-birth" className="block text-sm font-semibold text-ink">
-                  Fecha de nacimiento (GMT-6) <span aria-hidden="true">*</span>
+                  Fecha de nacimiento <span aria-hidden="true">*</span>
                 </label>
                 <input
                   ref={birthRef}
@@ -274,7 +276,7 @@ export function PatientCreatePage() {
           {canAssignInitial ? (
             <fieldset className="rounded-md border border-divider bg-slate-50 p-4">
               <legend className="px-1 text-sm font-bold text-ink">
-                Inicialización de expediente (CU-02)
+                Inicialización de expediente
               </legend>
               <label htmlFor="initial-primary-specialist" className="block text-sm font-semibold text-ink">
                 Especialista responsable principal inicial (opcional)
@@ -293,8 +295,8 @@ export function PatientCreatePage() {
                 ))}
               </select>
               <p className="mt-1.5 text-xs text-ink-muted">
-                Si aún no se conoce al médico responsable, déjalo sin asignar. No se creará ningún
-                vínculo ficticio ni acceso clínico implícito.
+                Si aún no se conoce al médico responsable, déjalo sin asignar. No se asignará ningún
+                responsable ni acceso clínico automático.
               </p>
             </fieldset>
           ) : null}
@@ -312,7 +314,7 @@ export function PatientCreatePage() {
                     checked={allowDuplicateOverride}
                     onChange={(e) => setAllowDuplicateOverride(e.target.checked)}
                   />
-                  <span>Confirmo que es una persona distinta y deseo continuar el registro (CU-01 A2).</span>
+                  <span>Confirmo que es una persona distinta y deseo continuar el registro.</span>
                 </label>
               ) : null}
             </div>

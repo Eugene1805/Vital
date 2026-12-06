@@ -306,7 +306,7 @@ export function createPrescriptionClient(baseUrl: string) {
         parsePrescriptionProblemDetails(
           response.status,
           payload,
-          `Error en saas-prescription (${response.status}).`,
+          `No fue posible completar la solicitud de receta (${response.status}).`,
         ),
       )
     }
@@ -349,7 +349,7 @@ export function createPrescriptionClient(baseUrl: string) {
     const response = await executeWithAutoRefresh(
       path,
       init,
-      'No existe sesión JWT activa para consultar saas-prescription.',
+      'Tu sesión no está activa. Inicia sesión nuevamente.',
     )
 
     if (response.status === 204) {
@@ -390,7 +390,7 @@ export function createPrescriptionClient(baseUrl: string) {
       const response = await executeWithAutoRefresh(
         `/v1/prescriptions/${prescriptionId}/html`,
         { method: 'GET' },
-        'No existe sesión JWT activa para obtener la plantilla HTML de la receta.',
+        'Tu sesión no está activa para obtener la vista previa de la receta.',
       )
       return response.text()
     },

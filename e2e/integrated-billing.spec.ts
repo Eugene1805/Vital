@@ -58,7 +58,7 @@ test('cobra una atención finalizada y el especialista confirma su corte', async
     await expect(clinician.getByRole('heading', { name: 'Nota en borrador' })).toBeVisible()
 
     await signIn(collector, auxiliaryEmail!, auxiliaryPassword!, /\/admin\//)
-    await collector.getByRole('link', { name: 'Billing y cortes' }).click()
+    await collector.getByRole('link', { name: 'Cobranza y cortes' }).click()
     await collector.getByLabel('Referencia de atención', { exact: true }).fill(encounterId)
     await collector.getByRole('button', { name: 'Abrir hoja de cargos' }).click()
     const dialog = collector.getByRole('dialog')
@@ -153,8 +153,8 @@ test('mantiene la atención clínica en un tenant que opera sin Billing', async 
     await expect(actorPage).toHaveURL(landing)
   }
   await signIn(page, email!, password!, /\/admin\//)
-  await page.getByRole('link', { name: 'Billing y cortes' }).click()
-  await expect(page.getByRole('heading', { name: 'Clínica sin Billing de pacientes habilitado' })).toBeVisible()
+  await page.getByRole('link', { name: 'Cobranza y cortes' }).click()
+  await expect(page.getByRole('heading', { name: 'Clínica sin cobranza a pacientes habilitada' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir hoja de cargos' })).toHaveCount(0)
   const accessToken = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('vital_identity_tokens_v1')!).accessToken as string)

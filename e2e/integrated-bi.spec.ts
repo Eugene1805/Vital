@@ -32,7 +32,7 @@ test('renderiza los ocho KPI reales y distingue cero de no aplicabilidad', async
   await expect(page.getByRole('heading', { name: 'Clínicas y planes' })).toBeVisible()
   await page.goto('/platform/bi')
   for (const title of ['Clínicas por estado', 'Ocupación de planes', 'Actividad de citas', 'Consumo documental']) {
-    await expect(card(page, title).getByText('AVAILABLE', { exact: true })).toBeVisible()
+    await expect(card(page, title).getByText('Disponible', { exact: true })).toBeVisible()
   }
   await expect(page.getByRole('checkbox')).toHaveCount(0)
 
@@ -41,22 +41,22 @@ test('renderiza los ocho KPI reales y distingue cero de no aplicabilidad', async
   try {
     await clinicSignIn(active, slug!, clinicEmail!, clinicPassword!)
     for (const title of ['Actividad de agenda', 'Consultas realizadas', 'Cobros registrados', 'Estado de cortes']) {
-      await expect(card(active, title).getByText('AVAILABLE', { exact: true })).toBeVisible()
+      await expect(card(active, title).getByText('Disponible', { exact: true })).toBeVisible()
     }
     await expect(card(active, 'Consultas realizadas').getByText(/Fixture Specialist a: \d+/)).toBeVisible()
     await expect(active.getByRole('checkbox')).toHaveCount(0)
-    await active.getByLabel('Desde (GMT-6)').fill('2025-01-01')
-    await active.getByLabel('Hasta (GMT-6)').fill('2025-01-01')
+    await active.getByLabel('Desde', { exact: true }).fill('2025-01-01')
+    await active.getByLabel('Hasta', { exact: true }).fill('2025-01-01')
     const consultations = card(active, 'Consultas realizadas')
-    await expect(consultations.getByText('AVAILABLE', { exact: true })).toBeVisible()
+    await expect(consultations.getByText('Disponible', { exact: true })).toBeVisible()
     await expect(consultations.getByText('0', { exact: true })).toBeVisible()
     await expect(card(active, 'Cobros registrados').getByText(/0 cobro\(s\)/)).toBeVisible()
 
     await clinicSignIn(disabled, noBillingSlug!, noBillingEmail!, noBillingPassword!)
-    await expect(card(disabled, 'Actividad de agenda').getByText('AVAILABLE', { exact: true })).toBeVisible()
+    await expect(card(disabled, 'Actividad de agenda').getByText('Disponible', { exact: true })).toBeVisible()
     await expect(card(disabled, 'Consultas realizadas').getByText(/Fixture Specialist a:\s/)).toHaveCount(0)
     for (const title of ['Cobros registrados', 'Estado de cortes']) {
-      await expect(card(disabled, title).getByText('No aplica', { exact: true })).toBeVisible()
+      await expect(card(disabled, title).getByText('No aplica', { exact: true }).first()).toBeVisible()
     }
   } finally {
     await active.close()
@@ -68,8 +68,8 @@ test('muestra indisponibilidad económica con Billing detenido en el fixture', a
   test.skip(process.env.VITE_VITAL_INTEGRATED !== 'true' || billingDown !== 'true' ||
     ![slug, clinicEmail, clinicPassword].every(Boolean), 'Se ejecuta separadamente con Billing del fixture detenido.')
   await clinicSignIn(page, slug!, clinicEmail!, clinicPassword!)
-  await expect(card(page, 'Consultas realizadas').getByText('AVAILABLE', { exact: true })).toBeVisible()
+  await expect(card(page, 'Consultas realizadas').getByText('Disponible', { exact: true })).toBeVisible()
   for (const title of ['Cobros registrados', 'Estado de cortes']) {
-    await expect(card(page, title).getByText('No disponible', { exact: true })).toBeVisible()
+    await expect(card(page, title).getByText('No disponible', { exact: true }).first()).toBeVisible()
   }
 })

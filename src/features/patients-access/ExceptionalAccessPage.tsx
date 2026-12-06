@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { KeyIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
@@ -123,7 +124,7 @@ export function ExceptionalAccessPage() {
     setRequestModalOpen(false)
     setBanner({
       tone: 'positive',
-      text: 'Solicitud excepcional enviada. Permanecerá pendiente hasta que AdminClinica la resuelva.',
+      text: 'Solicitud excepcional enviada. Permanecerá pendiente hasta que el Administrador de Clínica la resuelva.',
     })
   }
 
@@ -150,7 +151,7 @@ export function ExceptionalAccessPage() {
       tone: 'positive',
       text:
         resolveDecision === 'APROBAR'
-          ? `Permiso excepcional aprobado para ${code} por ${approvedMonths} mes(es) en GMT-6.`
+          ? `Permiso excepcional aprobado para ${code} por ${approvedMonths} mes(es).`
           : `Solicitud excepcional rechazada para ${code}.`,
     })
   }
@@ -175,8 +176,8 @@ export function ExceptionalAccessPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">
-            PROCESO CANDIDATO SIN ID · PC-01 · PC-03
+          <p className="text-xs font-medium text-clinical">
+            Autorizaciones temporales
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             Acceso auxiliar excepcional por paciente
@@ -221,10 +222,10 @@ export function ExceptionalAccessPage() {
       ) : null}
 
       <section className="rounded-lg border border-divider bg-surface p-4">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className={DEV_TOOLS_ENABLED ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3'}>
           <div>
             <label htmlFor="grant-status-filter" className="block text-xs font-semibold text-ink">
-              Filtrar por estado efectivo (GMT-6)
+              Filtrar por estado efectivo
             </label>
             <select
               id="grant-status-filter"
@@ -240,21 +241,23 @@ export function ExceptionalAccessPage() {
               <option value="VENCIDA">VENCIDA</option>
             </select>
           </div>
-          <div>
-            <label htmlFor="grant-view-mode" className="block text-xs font-semibold text-ink">
-              Estado de vista
-            </label>
-            <select
-              id="grant-view-mode"
-              value={viewMode}
-              onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-            >
-              <option value="ready">Datos disponibles</option>
-              <option value="loading">Simular carga</option>
-              <option value="error">Simular error</option>
-            </select>
-          </div>
+          {DEV_TOOLS_ENABLED ? (
+            <div>
+              <label htmlFor="grant-view-mode" className="block text-xs font-semibold text-ink">
+                Estado de vista
+              </label>
+              <select
+                id="grant-view-mode"
+                value={viewMode}
+                onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+              >
+                <option value="ready">Datos disponibles</option>
+                <option value="loading">Simular carga</option>
+                <option value="error">Simular error</option>
+              </select>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -262,13 +265,13 @@ export function ExceptionalAccessPage() {
         <StateView
           mode="loading"
           title="Consultando solicitudes y permisos excepcionales..."
-          message="Validando vigencias en horario fijo GMT-6."
+          message="Validando vigencias de acceso temporal."
         />
       ) : viewMode === 'error' ? (
         <StateView
           mode="error"
           title="No fue posible consultar los permisos excepcionales"
-          message="Fallo simulado de comunicación con el servicio de autorizaciones."
+          message="No fue posible cargar las autorizaciones excepcionales en este momento."
           onRetry={() => setViewMode('ready')}
         />
       ) : tenantGrants.length === 0 ? (
@@ -293,7 +296,7 @@ export function ExceptionalAccessPage() {
                 <th scope="col">Paciente y solicitante</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Operaciones (solicitadas vs aprobadas)</th>
-                <th scope="col">Vigencia y auditoría (GMT-6)</th>
+                <th scope="col">Vigencia y auditoría</th>
                 <th scope="col">Acciones</th>
               </tr>
             </thead>
@@ -395,10 +398,10 @@ export function ExceptionalAccessPage() {
         </div>
       )}
 
-      {/* Modal Auxiliar: Solicitar acceso excepcional con buscador restringido PC-03 */}
+      {/* Modal Auxiliar: Solicitar acceso excepcional con buscador restringido */}
       <ModalDialog
         open={requestModalOpen}
-        title="Solicitar acceso auxiliar excepcional (PC-01 · PC-03)"
+        title="Solicitar acceso auxiliar excepcional"
         description="Solo para un paciente fuera de tu ámbito ordinario. Nunca otorga lectura clínica general."
         onClose={() => setRequestModalOpen(false)}
         closeOnBackdrop={false}
@@ -420,7 +423,7 @@ export function ExceptionalAccessPage() {
               className="mt-1.5 w-full rounded-md border px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-ink-muted">
-              Por seguridad (PC-03), solo muestra `patientCode`, `fullName` y `birthYear`.
+              Por privacidad, solo muestra código, nombre completo y año de nacimiento.
             </p>
 
             <div className="mt-3">
@@ -501,7 +504,7 @@ export function ExceptionalAccessPage() {
 
           <fieldset className="rounded-md border border-divider p-3.5">
             <legend className="px-1 text-xs font-semibold text-ink">
-              Vigencia solicitada (GMT-6)
+              Vigencia solicitada
             </legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {([1, 3, 6, 12] as const).map((months) => (
@@ -546,10 +549,10 @@ export function ExceptionalAccessPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal AdminClinica: Resolver solicitud permitiendo reducir alcance/vigencia */}
+      {/* Modal Resolver solicitud permitiendo reducir alcance/vigencia */}
       <ModalDialog
         open={Boolean(resolveTarget)}
-        title="Resolver solicitud excepcional (AdminClinica)"
+        title="Resolver solicitud excepcional"
         description={
           resolveTarget
             ? `${resolveTarget.requesterName} solicita acceso a ${resolveTarget.patientCode} (${resolveTarget.patientFullName})`

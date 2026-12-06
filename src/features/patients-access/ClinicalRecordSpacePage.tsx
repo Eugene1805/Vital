@@ -30,10 +30,10 @@ import { PrescriptionHtmlPreviewPanel } from '../clinical-care/PrescriptionHtmlP
 type ClinicalTabKey = 'history' | 'encounters' | 'clinical-history' | 'studies-rx'
 
 const CLINICAL_TABS: Array<{ key: ClinicalTabKey; label: string }> = [
-  { key: 'history', label: 'Historial cronológico (CU-08)' },
-  { key: 'encounters', label: 'Atención y notas (CU-03)' },
-  { key: 'clinical-history', label: 'Historia clínica (CU-05)' },
-  { key: 'studies-rx', label: 'Estudios y recetas (CU-04 / CU-07)' },
+  { key: 'history', label: 'Historial cronológico' },
+  { key: 'encounters', label: 'Atención y notas' },
+  { key: 'clinical-history', label: 'Historia clínica' },
+  { key: 'studies-rx', label: 'Estudios y recetas' },
 ]
 
 function provenanceLabel(provenance: HistoryProvenance): { label: string; tone: BadgeTone } {
@@ -178,14 +178,14 @@ export function ClinicalRecordSpacePage() {
           error:
             err instanceof DocumentsApiError
               ? err.problem.message
-              : `No fue posible consultar saas-documents en ${documentsApiUrl}.`,
+              : 'No fue posible consultar los estudios en este momento.',
         })
       })
 
     return () => {
       cancelled = true
     }
-  }, [documentsApiUrl, documentsClient, liveDocsKey, record])
+  }, [documentsClient, liveDocsKey, record])
 
   const liveRxKey =
     isLive &&
@@ -218,14 +218,14 @@ export function ClinicalRecordSpacePage() {
           error:
             err instanceof PrescriptionApiError
               ? err.problem.message
-              : `No fue posible consultar saas-prescription en ${prescriptionApiUrl}.`,
+              : 'No fue posible consultar las recetas en este momento.',
         })
       })
 
     return () => {
       cancelled = true
     }
-  }, [liveRxKey, prescriptionApiUrl, prescriptionClient, record])
+  }, [liveRxKey, prescriptionClient, record])
 
   const livePreviewStudyId = isLive && access.allowed && previewStudy ? previewStudy.id : ''
   useEffect(() => {
@@ -256,7 +256,7 @@ export function ClinicalRecordSpacePage() {
           error:
             err instanceof DocumentsApiError
               ? err.problem.message
-              : 'No fue posible descargar el contenido PDF desde saas-documents.',
+              : 'No fue posible descargar el estudio PDF.',
         })
       })
 
@@ -279,7 +279,7 @@ export function ClinicalRecordSpacePage() {
           </div>
           <div>
             <p className="font-mono text-xs font-semibold text-critical-ink">
-              CONTROL TRANSVERSAL CU-10 ({access.allowed ? 'NOT_FOUND' : access.code})
+              ACCESO RESTRINGIDO
             </p>
             <h1 className="mt-1 text-xl font-bold text-ink">
               Acceso denegado al Espacio Clínico del Expediente
@@ -378,7 +378,7 @@ export function ClinicalRecordSpacePage() {
     setHistDescription('')
     setBanner({
       tone: 'positive',
-      text: 'Registro agregado a la historia clínica común (CU-05).',
+      text: 'Registro agregado a la historia clínica común.',
     })
   }
 
@@ -396,7 +396,7 @@ export function ClinicalRecordSpacePage() {
     setAddendumDetail('')
     setBanner({
       tone: 'positive',
-      text: 'Adenda append-only registrada en historia clínica conservando la entrada original (PC-04).',
+      text: 'Adenda registrada en historia clínica conservando el registro original.',
     })
   }
 
@@ -405,7 +405,7 @@ export function ClinicalRecordSpacePage() {
     setStudyError(null)
     if (isLive) {
       if (!selectedStudyFile) {
-        setStudyError('Debes seleccionar un archivo PDF válido (CU-04 A1).')
+        setStudyError('Debes seleccionar un archivo PDF válido.')
         return
       }
       setStudySubmitting(true)
@@ -431,13 +431,13 @@ export function ClinicalRecordSpacePage() {
         setDocsRefreshKey((k) => k + 1)
         setBanner({
           tone: 'positive',
-          text: 'Estudio PDF cargado en saas-documents y vinculado al expediente (CU-04).',
+          text: 'Estudio PDF cargado y vinculado al expediente.',
         })
       } catch (err) {
         setStudyError(
           err instanceof DocumentsApiError
             ? err.problem.message
-            : 'No fue posible cargar el estudio PDF en saas-documents.',
+            : 'No fue posible cargar el estudio PDF.',
         )
       } finally {
         setStudySubmitting(false)
@@ -465,7 +465,7 @@ export function ClinicalRecordSpacePage() {
     setStudySizeKb(0)
     setSelectedStudyFile(null)
     setStudyNote('')
-    setBanner({ tone: 'positive', text: 'Estudio PDF cargado al expediente clínico (CU-04).' })
+    setBanner({ tone: 'positive', text: 'Estudio PDF cargado al expediente clínico.' })
   }
 
   const handleCancelRxSubmit = async (duplicateAsNewDraft: boolean) => {
@@ -474,7 +474,7 @@ export function ClinicalRecordSpacePage() {
 
     if (isLive && isPrescriptionUuid(cancelTargetRx.id)) {
       if (!cancelReason.trim()) {
-        setCancelError('El motivo de anulación es obligatorio (CU-07).')
+        setCancelError('El motivo de anulación es obligatorio.')
         return
       }
       setCancelSubmitting(true)
@@ -501,13 +501,13 @@ export function ClinicalRecordSpacePage() {
         setRxRefreshKey((k) => k + 1)
         setBanner({
           tone: 'positive',
-          text: 'Receta ANULADA en saas-prescription con motivo trazable (CU-07).',
+          text: 'Receta ANULADA con motivo trazable.',
         })
       } catch (err) {
         setCancelError(
           err instanceof PrescriptionApiError
             ? err.problem.message
-            : 'No fue posible anular la receta en saas-prescription.',
+            : 'No fue posible anular la receta.',
         )
       } finally {
         setCancelSubmitting(false)
@@ -527,7 +527,7 @@ export function ClinicalRecordSpacePage() {
       navigate(`/clinical/records/${record.id}/encounters/${encounterTarget}`)
       return
     }
-    setBanner({ tone: 'positive', text: 'Receta ANULADA con motivo trazable (CU-07).' })
+    setBanner({ tone: 'positive', text: 'Receta ANULADA con motivo trazable.' })
   }
 
   return (
@@ -556,7 +556,7 @@ export function ClinicalRecordSpacePage() {
               to={`/clinical/records/${record.id}/encounters/new`}
               className="inline-flex min-h-11 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white hover:bg-clinical-hover"
             >
-              Iniciar atención (CU-03)
+              Iniciar atención
             </Link>
             <Link
               to="/clinical/records"
@@ -635,7 +635,7 @@ export function ClinicalRecordSpacePage() {
           })}
         </div>
 
-        {/* TAB 1: CU-08 Historial cronológico de notas cerradas */}
+        {/* TAB 1: Historial cronológico de notas cerradas */}
         <div
           role="tabpanel"
           aria-labelledby="tab-history"
@@ -646,7 +646,7 @@ export function ClinicalRecordSpacePage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-ink">
-                  Historial cronológico de notas cerradas (CU-08)
+                  Historial cronológico de notas cerradas
                 </h2>
                 <p className="text-xs text-ink-muted">
                   Los especialistas con vínculo vigente consultan notas cerradas de otras especialidades en modo solo lectura. Los borradores ajenos permanecen ocultos.
@@ -683,7 +683,7 @@ export function ClinicalRecordSpacePage() {
                       Tus borradores privados abiertos ({ownDraftEncounters.length})
                     </p>
                     <p className="mt-0.5 text-xs">
-                      Solo tú puedes ver estos borradores hasta ejecutar Cierre explícito (CU-03):
+                      Solo tú puedes ver estos borradores hasta cerrar la nota explícitamente:
                     </p>
                     <p className="mt-1.5 text-xs font-medium text-ink">
                       {ownDraftEncounters[0].chiefComplaint}
@@ -755,7 +755,7 @@ export function ClinicalRecordSpacePage() {
                         to={`/clinical/records/${record.id}/encounters/${enc.id}`}
                         className="text-xs font-semibold text-clinical hover:underline"
                       >
-                        Abrir detalle / Agregar adenda (PC-04)
+                        Abrir detalle / Agregar adenda
                       </Link>
                     </div>
                   </li>
@@ -765,7 +765,7 @@ export function ClinicalRecordSpacePage() {
           </div>
         </div>
 
-        {/* TAB 2: CU-03 Atenciones clínicas y notas abiertas */}
+        {/* TAB 2: Atenciones clínicas y notas abiertas */}
         <div
           role="tabpanel"
           aria-labelledby="tab-encounters"
@@ -776,7 +776,7 @@ export function ClinicalRecordSpacePage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-ink">
-                  Atenciones clínicas y notas abiertas (CU-03)
+                  Atenciones clínicas y notas abiertas
                 </h2>
                 <p className="text-xs text-ink-muted">
                   El estado operativo de la atención (`EN_CURSO` / `FINALIZADA`) es independiente del estado documental de la nota (`BORRADOR` / `CERRADA`).
@@ -793,7 +793,7 @@ export function ClinicalRecordSpacePage() {
             {pendingPreps.length > 0 ? (
               <div className="rounded-md border border-blue-300 bg-info-bg p-3 text-xs text-info-ink">
                 Existen <strong>{pendingPreps.length}</strong> preparaciones preliminares en estado{' '}
-                <strong>PENDIENTE_REVISION</strong> listas para incorporarse desde el espacio de atención (CU-19).
+                <strong>PENDIENTE_REVISION</strong> listas para incorporarse desde el espacio de atención.
               </div>
             ) : null}
 
@@ -839,7 +839,7 @@ export function ClinicalRecordSpacePage() {
           </div>
         </div>
 
-        {/* TAB 3: CU-05 Historia clínica general común + PC-04 Adendas */}
+        {/* TAB 3: Historia clínica general común */}
         <div
           role="tabpanel"
           aria-labelledby="tab-clinical-history"
@@ -849,10 +849,10 @@ export function ClinicalRecordSpacePage() {
           <div className="space-y-5 p-5 text-sm">
             <div>
               <h2 className="text-lg font-bold text-ink">
-                Historia clínica general común (CU-05 · PC-04)
+                Historia clínica general común
               </h2>
               <p className="text-xs text-ink-muted">
-                Alergias, antecedentes y condiciones comunes diferenciando su origen (declarado por paciente, capturado por auxiliar o registro profesional). Las rectificaciones se registran como adenda append-only.
+                Alergias, antecedentes y condiciones comunes diferenciando su origen (declarado por paciente, capturado por auxiliar o registro profesional). Las rectificaciones se registran como adenda trazable conservando la entrada original.
               </p>
             </div>
 
@@ -969,7 +969,7 @@ export function ClinicalRecordSpacePage() {
                           }}
                           className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
                         >
-                          Agregar adenda (PC-04)
+                          Agregar adenda
                         </button>
                       </div>
                     </li>
@@ -980,7 +980,7 @@ export function ClinicalRecordSpacePage() {
           </div>
         </div>
 
-        {/* TAB 4: CU-04 Estudios PDF y CU-07 Recetas */}
+        {/* TAB 4: Estudios PDF y Recetas */}
         <div
           role="tabpanel"
           aria-labelledby="tab-studies-rx"
@@ -990,7 +990,7 @@ export function ClinicalRecordSpacePage() {
           <div className="space-y-6 p-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-ink">
-                Estudios PDF y recetas farmacológicas (CU-04 / CU-07)
+                Estudios PDF y recetas farmacológicas
               </h2>
               <StatusBadge
                 tone={currentUser.permissions.canPrescribe ? 'positive' : 'warning'}
@@ -1003,15 +1003,10 @@ export function ClinicalRecordSpacePage() {
               />
             </div>
 
-            {/* Bloque CU-04: Carga y listado de estudios PDF */}
+            {/* Carga y listado de estudios PDF */}
             <section className="space-y-4 rounded-md border border-divider bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">Estudios diagnósticos en PDF (CU-04)</h3>
-                {isLive ? (
-                  <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
-                    Conectado a saas-documents ({documentsApiUrl})
-                  </span>
-                ) : null}
+                <h3 className="text-base font-bold text-ink">Estudios diagnósticos en PDF</h3>
               </div>
               {isLive && activeLiveDocs?.error ? (
                 <p role="alert" className="rounded-md border border-red-300 bg-critical-bg px-3 py-2 text-xs text-critical-ink">
@@ -1120,19 +1115,12 @@ export function ClinicalRecordSpacePage() {
               )}
             </section>
 
-            {/* Bloque CU-07: Recetas del expediente */}
+            {/* Recetas del expediente */}
             <section className="space-y-3 rounded-md border border-divider bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-bold text-ink">
-                    Recetas farmacológicas del expediente (CU-07)
-                  </h3>
-                  {isLive ? (
-                    <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
-                      Conectado a saas-prescription ({prescriptionApiUrl})
-                    </span>
-                  ) : null}
-                </div>
+                <h3 className="text-base font-bold text-ink">
+                  Recetas farmacológicas del expediente
+                </h3>
                 <Link
                   to={`/clinical/records/${record.id}/encounters/new`}
                   className="text-xs font-semibold text-clinical hover:underline"
@@ -1142,7 +1130,7 @@ export function ClinicalRecordSpacePage() {
               </div>
               {isLive && liveRxLoading ? (
                 <p className="rounded-md border border-divider bg-surface px-3 py-2 text-xs text-ink-muted">
-                  Consultando recetas farmacológicas en saas-prescription...
+                  Consultando recetas farmacológicas...
                 </p>
               ) : null}
               {isLive && activeLiveRx?.error ? (
@@ -1224,11 +1212,11 @@ export function ClinicalRecordSpacePage() {
         </div>
       </div>
 
-      {/* Modal adenda PC-04 en historia clínica */}
+      {/* Modal adenda en historia clínica */}
       <ModalDialog
         open={Boolean(addendumEntry)}
-        title="Agregar adenda a historia clínica (PC-04)"
-        description="Preserva intacto el registro original y anexa la aclaración o rectificación con marca temporal GMT-6."
+        title="Agregar adenda a historia clínica"
+        description="Preserva intacto el registro original y anexa la aclaración o rectificación con fecha y autoría."
         onClose={() => setAddendumEntry(null)}
       >
         <form onSubmit={handleHistoryAddendumSubmit} className="space-y-4 text-sm">
@@ -1282,7 +1270,7 @@ export function ClinicalRecordSpacePage() {
         </form>
       </ModalDialog>
 
-      {/* Modal vista previa metadatos y binario PDF CU-04 */}
+      {/* Modal vista previa metadatos y binario PDF */}
       <ModalDialog
         open={Boolean(previewStudy)}
         title={previewStudy?.title ?? 'Vista previa de estudio PDF'}
@@ -1297,7 +1285,7 @@ export function ClinicalRecordSpacePage() {
           <div className="space-y-4 text-sm">
             <div className="rounded-md border border-divider bg-slate-50 p-4">
               <p className="font-mono text-xs text-ink-muted">
-                MIME: {previewStudy.mimeType} · Fecha GMT-6:{' '}
+                Formato: {previewStudy.mimeType} · Fecha:{' '}
                 {formatDateTimeGmt6(previewStudy.uploadedAtGmt6)}
               </p>
               <p className="mt-2 font-semibold text-ink">
@@ -1310,7 +1298,7 @@ export function ClinicalRecordSpacePage() {
             {isLive ? (
               previewPdfState?.studyId !== previewStudy.id ? (
                 <p className="rounded-md border border-divider bg-slate-50 p-3 text-xs text-ink-muted">
-                  Descargando binario PDF autenticado desde saas-documents...
+                  Descargando documento PDF...
                 </p>
               ) : previewPdfState.error ? (
                 <p role="alert" className="rounded-md border border-red-300 bg-critical-bg p-3 text-xs text-critical-ink">
@@ -1348,11 +1336,11 @@ export function ClinicalRecordSpacePage() {
         ) : null}
       </ModalDialog>
 
-      {/* Modal vista previa / impresión receta CU-07 */}
+      {/* Modal vista previa / impresión receta */}
       <ModalDialog
         open={Boolean(previewRx)}
         title={`Receta médica ${previewRx?.folio ?? ''}`}
-        description="Formato imprimible HTML en moneda/tiempo GMT-6."
+        description="Formato imprimible."
         onClose={() => setPreviewRx(null)}
       >
         {previewRx ? (

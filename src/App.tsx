@@ -32,6 +32,7 @@ import { IntegratedClinicsPage } from './features/tenants-staff/IntegratedClinic
 import { integratedProfile } from './services/integratedProfile.ts'
 import { AuxiliaryWorkspacePage } from './features/workspaces/AuxiliaryWorkspacePage.tsx'
 import { ClinicalWorkspacePage } from './features/workspaces/ClinicalWorkspacePage.tsx'
+import { DEV_TOOLS_ENABLED } from './config/devTools.ts'
 import { defaultRouteForRole } from './guards/policy.ts'
 import { RouteGuard } from './guards/RouteGuard.tsx'
 import { AdminClinicLayout } from './layouts/AdminClinicLayout.tsx'
@@ -351,7 +352,7 @@ function App() {
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-        {!integratedProfile && <DevRoleSwitcher />}
+        {DEV_TOOLS_ENABLED ? <DevRoleSwitcher /> : null}
       </BrowserRouter>
     </MockStoreProvider>
   )

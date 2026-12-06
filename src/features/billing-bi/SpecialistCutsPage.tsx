@@ -60,7 +60,6 @@ function cutStatusTone(status: SpecialistCutStatus): BadgeTone {
 async function fetchLiveSpecialistCuts(
   billingClient: ReturnType<typeof createBillingClient>,
   scopeKey: string,
-  billingApiUrl: string,
 ): Promise<LiveSpecialistCutsSnapshot> {
   try {
     const listRes = await billingClient.listCuts()
@@ -113,7 +112,7 @@ async function fetchLiveSpecialistCuts(
     const message =
       err instanceof BillingApiError
         ? err.problem.message
-        : `No fue posible consultar tus cortes en saas-billing (${billingApiUrl}).`
+        : 'No fue posible consultar tus cortes en este momento.'
 
     return {
       key: scopeKey,
@@ -153,15 +152,15 @@ export function SpecialistCutsPage() {
 
   const reloadLiveCuts = useCallback(async () => {
     if (!liveScopeKey) return
-    const next = await fetchLiveSpecialistCuts(billingClient, liveScopeKey, billingApiUrl)
+    const next = await fetchLiveSpecialistCuts(billingClient, liveScopeKey)
     setLiveSnapshot(next)
-  }, [billingApiUrl, billingClient, liveScopeKey])
+  }, [billingClient, liveScopeKey])
 
   useEffect(() => {
     if (!liveScopeKey) return
     let cancelled = false
 
-    void fetchLiveSpecialistCuts(billingClient, liveScopeKey, billingApiUrl).then((next) => {
+    void fetchLiveSpecialistCuts(billingClient, liveScopeKey).then((next) => {
       if (!cancelled) {
         setLiveSnapshot(next)
       }
@@ -170,7 +169,7 @@ export function SpecialistCutsPage() {
     return () => {
       cancelled = true
     }
-  }, [billingApiUrl, billingClient, liveScopeKey])
+  }, [billingClient, liveScopeKey])
 
   if (!currentUser || !currentTenant) return null
 
@@ -183,13 +182,13 @@ export function SpecialistCutsPage() {
     return (
       <div className="space-y-6">
         <div className="border-b border-divider pb-5">
-          <p className="font-mono text-xs font-medium text-clinical">CU-23 · MIS CORTES</p>
+          <p className="text-xs font-medium text-clinical">Resumen financiero personal</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">Mis cortes económicos</h1>
         </div>
         <div className="rounded-lg border border-blue-300 bg-info-bg p-6 text-info-ink">
           <StatusBadge tone="info" label="No aplica" />
           <p className="mt-2 text-sm">
-            {currentTenant.name} no utiliza el módulo de Billing. Tus consultas y atenciones clínicas (`CU-03`) continúan operando sin cortes económicos.
+            {currentTenant.name} no utiliza el módulo de cobranza. Tus atenciones clínicas continúan operando con normalidad.
           </p>
         </div>
       </div>
@@ -251,7 +250,7 @@ export function SpecialistCutsPage() {
       await reloadLiveCuts()
       setBanner({
         tone: 'positive',
-        text: `Corte ${confirmTarget.folio} confirmado (CONFIRMADO) en saas-billing.`,
+        text: `Corte ${confirmTarget.folio} confirmado correctamente.`,
       })
       setConfirmTarget(null)
     } catch (err) {
@@ -261,7 +260,7 @@ export function SpecialistCutsPage() {
         text:
           err instanceof BillingApiError
             ? err.problem.message
-            : 'No fue posible confirmar el corte en saas-billing.',
+            : 'No fue posible confirmar el corte en este momento.',
       })
     } finally {
       setSubmitting(false)
@@ -296,13 +295,13 @@ export function SpecialistCutsPage() {
       setObserveComment('')
       setBanner({
         tone: 'positive',
-        text: 'Discrepancia enviada a Secretaría (estado OBSERVADO) en saas-billing. El corte volverá a PREPARADO tras su corrección trazable.',
+        text: 'Discrepancia enviada al área administrativa para revisión y corrección.',
       })
     } catch (err) {
       setObserveError(
         err instanceof BillingApiError
           ? err.problem.message
-          : 'No fue posible registrar la observación en saas-billing.',
+          : 'No fue posible registrar la observación en este momento.',
       )
     } finally {
       setSubmitting(false)
@@ -313,11 +312,11 @@ export function SpecialistCutsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">
-            CU-23 · PC-05 · CONFIRMACIÓN DE CORTE
+          <p className="text-xs font-medium text-clinical">
+            Confirmación de corte
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Mis cortes por periodo (GMT-6)
+            Mis cortes por periodo
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             Revisa únicamente los cortes dirigidos a tu cuenta ({currentUser.fullName}). Confirmar valida el registro económico administrativo, sin implicar conciliación bancaria ni custodia de efectivo.
@@ -343,15 +342,12 @@ export function SpecialistCutsPage() {
       </div>
 
       {isLive ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
-          <span>
-            Conectado a <strong className="font-mono">saas-billing</strong> ({billingApiUrl})
-          </span>
+        <div className="flex justify-end">
           <button
             type="button"
             disabled={liveLoading || submitting}
             onClick={() => void reloadLiveCuts()}
-            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
           >
             Recargar cortes
           </button>
@@ -396,7 +392,7 @@ export function SpecialistCutsPage() {
 
       {liveLoading ? (
         <div className="rounded-lg border border-divider bg-surface p-6 text-sm text-ink-muted">
-          Consultando cortes asignados en saas-billing...
+          Consultando cortes asignados...
         </div>
       ) : myCuts.length === 0 ? (
         <div className="rounded-lg border border-divider bg-surface p-6 text-sm text-ink-muted">
@@ -416,7 +412,7 @@ export function SpecialistCutsPage() {
                     <StatusBadge tone={cutStatusTone(cut.status)} label={cut.status} />
                   </div>
                   <p className="mt-1 font-mono text-xs text-ink-muted">
-                    Periodo: {cut.periodStartGmt6} a {cut.periodEndGmt6} (GMT-6) · Preparado por{' '}
+                    Periodo: {cut.periodStartGmt6} a {cut.periodEndGmt6} · Preparado por{' '}
                     {cut.preparedByName}
                   </p>
                 </div>
@@ -477,7 +473,7 @@ export function SpecialistCutsPage() {
               {cut.adjustments.length > 0 ? (
                 <div className="mt-3 rounded border border-blue-200 bg-info-bg/50 p-3 text-xs text-info-ink">
                   <p className="font-semibold">
-                    Ajustes compensatorios vinculados (registro separado - D-BI-03):
+                    Ajustes compensatorios vinculados:
                   </p>
                   <ul className="mt-1 space-y-1 font-mono">
                     {cut.adjustments.map((adj) => (
@@ -520,7 +516,7 @@ export function SpecialistCutsPage() {
 
       <ModalDialog
         open={Boolean(confirmTarget)}
-        title={`Confirmar recepción del corte ${confirmTarget?.folio ?? ''} (CU-23)`}
+        title={`Confirmar recepción del corte ${confirmTarget?.folio ?? ''}`}
         description="Esta acción confirma el registro económico administrativo mostrado y lo vuelve inmutable."
         onClose={() => setConfirmTarget(null)}
       >
@@ -554,7 +550,7 @@ export function SpecialistCutsPage() {
 
       <ModalDialog
         open={Boolean(observeTarget)}
-        title={`Reportar discrepancia en ${observeTarget?.folio ?? ''} (PC-05)`}
+        title={`Reportar discrepancia en ${observeTarget?.folio ?? ''}`}
         description="El comentario obligatorio guía a Secretaría para corregir el corte y reenviarlo a PREPARADO."
         onClose={() => setObserveTarget(null)}
       >

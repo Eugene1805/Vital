@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { CloseIcon, LogoutIcon, MenuIcon } from '../design-system/Icons.tsx'
 import { ModalDialog } from '../design-system/ModalDialog.tsx'
+import { ROLE_LABELS } from '../guards/policy.ts'
 import { useMockStore } from '../mocks/useMockStore.ts'
 import { validatePasswordPolicy } from '../services/identityClient.ts'
 import { integratedProfile } from '../services/integratedProfile.ts'
@@ -139,7 +140,9 @@ export function AppShell({
           <div className="hidden shrink-0 items-center gap-3 md:flex">
             <div className="text-right">
               <p className="text-sm font-semibold leading-tight">{currentUser?.fullName}</p>
-              <p className="font-mono text-xs text-white/85">Horario fijo GMT-6</p>
+              <p className="text-xs text-white/85">
+                {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+              </p>
             </div>
             {authMode === 'identity' ? (
               <button
@@ -179,7 +182,9 @@ export function AppShell({
           <div id="mobile-primary-nav" className="border-t border-white/20 px-4 py-3 md:hidden">
             <div className="mb-3 border-b border-white/15 pb-3">
               <p className="text-sm font-semibold">{currentUser?.fullName}</p>
-              <p className="font-mono text-xs text-white/85">Horario fijo GMT-6</p>
+              <p className="text-xs text-white/85">
+                {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+              </p>
             </div>
             <nav aria-label="Navegación móvil" className="flex flex-col gap-2">
               {navItems.map((item) => (
@@ -311,8 +316,8 @@ export function AppShell({
 
       <footer className="border-t border-divider bg-surface px-4 py-3 text-xs text-ink-muted sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <span>Vital Prototipo SaaS (Oleada 1: Identidad, Tenants, Personal y Roles)</span>
-          <span className="font-mono">Zona horaria operativa: GMT-6 (Hora estándar de México)</span>
+          <span>Vital · Sistema de gestión clínica</span>
+          <span>Operación aislada por clínica</span>
         </div>
       </footer>
     </div>

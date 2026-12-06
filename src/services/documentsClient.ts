@@ -283,7 +283,7 @@ export function createDocumentsClient(baseUrl: string) {
         parseDocumentsProblemDetails(
           response.status,
           payload,
-          `Error en saas-documents (${response.status}).`,
+          `No fue posible completar la operación documental (${response.status}).`,
         ),
       )
     }
@@ -297,7 +297,7 @@ export function createDocumentsClient(baseUrl: string) {
       throw new DocumentsApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'No existe sesión JWT activa para consultar saas-documents.',
+        message: 'Tu sesión no está activa. Inicia sesión nuevamente.',
       })
     }
 
@@ -334,7 +334,7 @@ export function createDocumentsClient(baseUrl: string) {
       throw new DocumentsApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'No existe sesión JWT activa para descargar el estudio PDF.',
+        message: 'Tu sesión no está activa para descargar el estudio PDF.',
       })
     }
 

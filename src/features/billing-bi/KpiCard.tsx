@@ -27,7 +27,7 @@ export function KpiCard<TData>({
             <h2 className="mt-0.5 text-base font-bold text-ink">{title}</h2>
           </div>
           {envelope.status === 'AVAILABLE' ? (
-            <StatusBadge tone="positive" label="AVAILABLE" />
+            <StatusBadge tone="positive" label="Disponible" />
           ) : envelope.status === 'NOT_APPLICABLE' ? (
             <StatusBadge tone="info" label="No aplica" />
           ) : (
@@ -40,16 +40,16 @@ export function KpiCard<TData>({
             renderData(envelope.data)
           ) : envelope.status === 'NOT_APPLICABLE' ? (
             <div className="rounded-md border border-blue-200 bg-info-bg/50 p-3 text-sm text-info-ink">
-              <p className="font-bold">No aplica (`NOT_APPLICABLE`)</p>
+              <p className="font-bold">No aplica</p>
               <p className="mt-1 text-xs">
-                {envelope.reason ?? 'El módulo económico no está habilitado para esta clínica (no equivale a 0).'}
+                {envelope.reason ?? 'El módulo de cobranza no está habilitado para esta clínica.'}
               </p>
             </div>
           ) : (
             <div className="rounded-md border border-red-200 bg-critical-bg/60 p-3 text-sm text-critical-ink">
-              <p className="font-bold">No disponible (`UNAVAILABLE`)</p>
+              <p className="font-bold">No disponible</p>
               <p className="mt-1 text-xs">
-                {envelope.reason ?? 'La fuente agregada no respondió; no se sustituye por cero.'}
+                {envelope.reason ?? 'Información no disponible temporalmente.'}
               </p>
             </div>
           )}

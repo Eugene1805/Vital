@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
@@ -88,7 +89,7 @@ async function fetchLiveClinicBiState(params: {
     const reason =
       err instanceof BiApiError
         ? err.problem.message
-        : 'El servicio saas-business-intelligence no respondió para esta clínica (CU-16 A1).'
+        : 'No fue posible consultar los indicadores de la clínica en este momento.'
     return unavailableClinicState(key, reason)
   })
 
@@ -109,7 +110,7 @@ async function fetchLiveClinicBiState(params: {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Agenda no respondió para esta clínica (CU-16 A1).',
+          reason: 'La información de agenda no está disponible temporalmente.',
         }
       : dashboard.agendaActivity,
     completedConsultations: faultClinical
@@ -118,7 +119,7 @@ async function fetchLiveClinicBiState(params: {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Clinical no respondió para esta clínica (CU-16 A1).',
+          reason: 'La información de consultas realizadas no está disponible temporalmente.',
         }
       : dashboard.completedConsultations,
     recordedPayments: faultBilling
@@ -127,7 +128,7 @@ async function fetchLiveClinicBiState(params: {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Billing no respondió al consultar cobros registrados (CU-16 A1).',
+          reason: 'La información de cobros no está disponible temporalmente.',
         }
       : dashboard.recordedPayments,
     cutsStatus: faultBilling
@@ -136,7 +137,7 @@ async function fetchLiveClinicBiState(params: {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Billing no respondió al consultar estado de cortes (CU-16 A1).',
+          reason: 'La información de cortes no está disponible temporalmente.',
         }
       : dashboard.cutsStatus,
     adjustments,
@@ -223,40 +224,26 @@ export function ClinicBiPage() {
 
   const activeLive = isLive && liveBiState && liveBiState.key === liveKey ? liveBiState : null
   const kpis = isLive
-    ? (activeLive ?? unavailableClinicState(liveKey, 'Consultando indicadores de clínica en saas-business-intelligence...'))
+    ? (activeLive ?? unavailableClinicState(liveKey, 'Consultando indicadores de la clínica...'))
     : mockKpis
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono text-xs font-medium text-clinical">
-            CU-16 · PANEL DE CLÍNICA ({currentTenant.slug})
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Indicadores de {currentTenant.name} (GMT-6)
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Alcance estricto al tenant actual sin exponer datos de otras clínicas ni texto de notas médicas (`CU-16`).
-          </p>
-        </div>
-        <span className="inline-flex rounded-md border border-slate-300 bg-surface px-3 py-1.5 font-mono text-xs font-semibold text-ink">
-          Zona horaria fija: GMT-6 (México)
-        </span>
+      <div className="border-b border-divider pb-5">
+        <p className="text-xs font-medium text-clinical">Resumen operativo</p>
+        <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
+          Indicadores de {currentTenant.name}
+        </h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Indicadores de agenda, consultas realizadas, cobros y cortes de esta clínica sin exponer notas médicas.
+        </p>
       </div>
-
-      {isLive ? (
-        <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
-          Los 4 KPIs de clínica se consultan en vivo mediante{' '}
-          <strong className="font-mono">saas-business-intelligence</strong> ({biApiUrl}) sin netear ajustes vinculados (D-BI-03).
-        </div>
-      ) : null}
 
       <section className="space-y-4 rounded-lg border border-divider bg-surface p-4 text-sm">
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <label htmlFor="clinic-bi-start" className="block text-xs font-semibold text-ink">
-              Desde (GMT-6)
+              Desde
             </label>
             <input
               id="clinic-bi-start"
@@ -268,7 +255,7 @@ export function ClinicBiPage() {
           </div>
           <div>
             <label htmlFor="clinic-bi-end" className="block text-xs font-semibold text-ink">
-              Hasta (GMT-6)
+              Hasta
             </label>
             <input
               id="clinic-bi-end"
@@ -278,57 +265,61 @@ export function ClinicBiPage() {
               className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
             />
           </div>
-          {!integratedProfile && <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPeriodStart('2026-11-01')
-                setPeriodEnd('2026-11-30')
-              }}
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-            >
-              Noviembre 2026
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPeriodStart('2025-01-01')
-                setPeriodEnd('2025-01-31')
-              }}
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-            >
-              Periodo vacío (probar 0)
-            </button>
-          </div>}
+          {DEV_TOOLS_ENABLED ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodStart('2026-11-01')
+                  setPeriodEnd('2026-11-30')
+                }}
+                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
+              >
+                Noviembre 2026
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodStart('2025-01-01')
+                  setPeriodEnd('2025-01-31')
+                }}
+                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
+              >
+                Periodo vacío (probar 0)
+              </button>
+            </div>
+          ) : null}
         </div>
 
-        {!integratedProfile && <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
-          <legend className="sr-only">Simulación de indisponibilidad de fuentes de clínica</legend>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={faultAgenda}
-              onChange={(e) => setFaultAgenda(e.target.checked)}
-            />
-            <span>Simular fallo en Agenda</span>
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={faultClinical}
-              onChange={(e) => setFaultClinical(e.target.checked)}
-            />
-            <span>Simular fallo en Clinical</span>
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={faultBilling}
-              onChange={(e) => setFaultBilling(e.target.checked)}
-            />
-            <span>Simular fallo en Billing</span>
-          </label>
-        </fieldset>}
+        {DEV_TOOLS_ENABLED ? (
+          <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
+            <legend className="sr-only">Simulación de indisponibilidad de fuentes de clínica</legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={faultAgenda}
+                onChange={(e) => setFaultAgenda(e.target.checked)}
+              />
+              <span>Simular fallo en Agenda</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={faultClinical}
+                onChange={(e) => setFaultClinical(e.target.checked)}
+              />
+              <span>Simular fallo en Clinical</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={faultBilling}
+                onChange={(e) => setFaultBilling(e.target.checked)}
+              />
+              <span>Simular fallo en Billing</span>
+            </label>
+          </fieldset>
+        ) : null}
       </section>
 
       {integratedProfile && !validPeriod ? <p role="alert">Selecciona un periodo válido en GMT-6.</p> :
@@ -336,7 +327,7 @@ export function ClinicBiPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <KpiCard
           title="Actividad de agenda"
-          sourceLabel="Agenda (GMT-6)"
+          sourceLabel="Agenda"
           envelope={kpis.agendaActivity}
           renderData={(data) => (
             <div className="space-y-2 text-sm">
@@ -350,8 +341,8 @@ export function ClinicBiPage() {
 
         <KpiCard
           title="Consultas realizadas"
-          sourceLabel="Clinical (GMT-6)"
-          hint="Contabiliza atenciones FINALIZADA aunque su nota siga en BORRADOR (CU-16)."
+          sourceLabel="Atenciones"
+          hint="Contabiliza atenciones finalizadas dentro del periodo seleccionado."
           envelope={kpis.completedConsultations}
           renderData={(data) => (
             <div className="space-y-2 text-sm">
@@ -373,8 +364,8 @@ export function ClinicBiPage() {
 
         <KpiCard
           title="Cobros registrados"
-          sourceLabel="Billing (GMT-6)"
-          hint="Métrica base ordinaria sobre PatientPayment sin netear ajustes vinculados (D-BI-03)."
+          sourceLabel="Cobranza"
+          hint="Desglose de cobros registrados en el periodo por método de pago."
           envelope={kpis.recordedPayments}
           renderData={(data) => (
             <div className="space-y-2 text-sm">
@@ -393,8 +384,8 @@ export function ClinicBiPage() {
 
         <KpiCard
           title="Estado de cortes"
-          sourceLabel="Billing (GMT-6)"
-          hint="Métrica base ordinaria sobre SpecialistCut sin netear ajustes vinculados (D-BI-03)."
+          sourceLabel="Cobranza"
+          hint="Resumen de cortes preparados, observados y confirmados en el periodo."
           envelope={kpis.cutsStatus}
           renderData={(data) => (
             <div className="space-y-2 text-sm">
@@ -414,7 +405,7 @@ export function ClinicBiPage() {
       {isLive && activeLive && activeLive.adjustments.length > 0 ? (
         <section className="rounded-lg border border-divider bg-surface p-4 text-xs">
           <h2 className="text-sm font-bold text-ink">
-            Ajustes compensatorios vinculados (fuera del cálculo base KPI · D-BI-03)
+            Ajustes compensatorios vinculados
           </h2>
           <ul className="mt-2 space-y-1.5">
             {activeLive.adjustments.map((adj) => (
