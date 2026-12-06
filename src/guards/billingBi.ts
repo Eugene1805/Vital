@@ -91,7 +91,7 @@ function checkBillingTenantAndPatient(
   if (!tenant.usesBilling) {
     return deny(
       'BILLING_DISABLED',
-      'Esta clínica no utiliza Billing de pacientes; la atención clínica sigue operando con normalidad (CU-20 A1).',
+      'Esta clínica no utiliza cobranza a pacientes; la atención clínica sigue operando con normalidad.',
     )
   }
   if (
@@ -117,7 +117,7 @@ function hasEconomicOperationPermission(
   nowIsoGmt6: string,
 ): PolicyDecision {
   if (actor.role === 'SUPER_ADMIN') {
-    return deny('FORBIDDEN_BILLING_ROLE', 'SuperAdmin no opera cargos ni cobros de clínicas.')
+    return deny('FORBIDDEN_BILLING_ROLE', 'El Administrador de Plataforma no opera cargos ni cobros de clínicas.')
   }
   if (actor.role === 'ADMIN_CLINICA') {
     return allow()
@@ -134,7 +134,7 @@ function hasEconomicOperationPermission(
     if (!inOrdinary && !grant) {
       return deny(
         'OUT_OF_BILLING_SCOPE',
-        'No tienes ámbito ordinario ni permiso excepcional vigente (MANAGE_BILLING) sobre este paciente (CU-20 A3).',
+        'No tienes ámbito ordinario ni permiso excepcional vigente para cobranza sobre este paciente.',
       )
     }
     return allow()
@@ -150,7 +150,7 @@ function hasEconomicOperationPermission(
   }
   return deny(
     'FORBIDDEN_COLLECTION_ROLE',
-    'El registro de cobros y cortes corresponde exclusivamente a personal administrativo o auxiliar autorizado (CU-21 / CU-22).',
+    'El registro de cobros y cortes corresponde exclusivamente a personal administrativo o auxiliar autorizado.',
   )
 }
 
@@ -183,11 +183,11 @@ export function canEditChargeSheet(
   if (existingSheet?.status === 'COBRADA') {
     return deny(
       'CHARGE_SHEET_ALREADY_PAID',
-      'La hoja ya se encuentra COBRADA y no puede sobrescribirse directamente (CU-20 A5).',
+      'La hoja ya se encuentra COBRADA y no puede modificarse directamente.',
     )
   }
   if (items.length === 0) {
-    return deny('INVALID_CHARGE_ITEMS', 'Agrega al menos un concepto cobrable antes de guardar (CU-20 A2).')
+    return deny('INVALID_CHARGE_ITEMS', 'Agrega al menos un concepto cobrable antes de guardar.')
   }
   const invalidLine = items.some(
     (item) =>
@@ -200,7 +200,7 @@ export function canEditChargeSheet(
   if (invalidLine) {
     return deny(
       'INVALID_CHARGE_ITEMS',
-      'Cada concepto requiere descripción, cantidad entera positiva y precio unitario válido (CU-20 A2).',
+      'Cada concepto requiere descripción, cantidad entera positiva y precio unitario válido.',
     )
   }
   return allow()
@@ -234,7 +234,7 @@ export function canMarkChargeSheetReviewed(
   if (!sheet || sheet.items.length === 0 || sheet.totalMxn <= 0) {
     return deny(
       'CHARGE_SHEET_EMPTY',
-      'Registra al menos un cargo con importe válido antes de marcar como REVISADA (CU-20).',
+      'Registra al menos un cargo con importe válido antes de marcar como REVISADA.',
     )
   }
   if (sheet.status !== 'ABIERTA') {
@@ -274,7 +274,7 @@ export function canReopenChargeSheet(
   if (!sheet || sheet.status === 'COBRADA') {
     return deny(
       'CHARGE_SHEET_ALREADY_PAID',
-      'Una hoja COBRADA no puede devolverse a estado ABIERTA (CU-20 A5).',
+      'Una hoja COBRADA no puede devolverse a estado ABIERTA.',
     )
   }
   if (sheet.status !== 'REVISADA') {
@@ -317,25 +317,25 @@ export function canRecordFullPayment(
   if (encounter.encounterStatus !== 'FINALIZADA') {
     return deny(
       'ENCOUNTER_NOT_FINALIZED',
-      'El cobro ordinario exige que la atención clínica esté FINALIZADA en CU-03; la nota médica puede permanecer en BORRADOR (CU-21 A1).',
+      'El cobro ordinario exige que la atención clínica esté FINALIZADA; la nota médica puede permanecer en BORRADOR.',
     )
   }
   if (!sheet) {
-    return deny('CHARGE_SHEET_MISSING', 'Primero registra y revisa los cargos de esta atención en CU-20.')
+    return deny('CHARGE_SHEET_MISSING', 'Primero registra y revisa los cargos de esta atención.')
   }
   if (sheet.status === 'COBRADA') {
-    return deny('CHARGE_SHEET_ALREADY_PAID', 'Esta hoja de cargos ya fue COBRADA (CU-21 A5).')
+    return deny('CHARGE_SHEET_ALREADY_PAID', 'Esta hoja de cargos ya fue COBRADA.')
   }
   if (sheet.status !== 'REVISADA') {
     return deny(
       'CHARGE_SHEET_NOT_REVIEWED',
-      'La hoja de cargos sigue en estado ABIERTA; confírmala como REVISADA antes de cobrar (CU-21 A2).',
+      'La hoja de cargos sigue en estado ABIERTA; confírmala como REVISADA antes de cobrar.',
     )
   }
   if (!Number.isFinite(amountMxn) || Math.abs(amountMxn - sheet.totalMxn) > 0.009) {
     return deny(
       'PARTIAL_PAYMENT_NOT_ALLOWED',
-      `En el MVP solo se registran cobros completos por ${formatMxn(sheet.totalMxn)}; no se admiten pagos parciales (CU-21 A4).`,
+      `En esta modalidad solo se registran cobros completos por ${formatMxn(sheet.totalMxn)}; no se admiten pagos parciales.`,
     )
   }
   if (method !== 'EFECTIVO' && method !== 'TARJETA' && method !== 'TRANSFERENCIA') {
@@ -357,22 +357,22 @@ export function canPrepareCut(
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica o cuenta inactivo.')
   }
   if (!tenant.usesBilling) {
-    return deny('BILLING_DISABLED', 'Esta clínica no utiliza Billing (CU-22 A1).')
+    return deny('BILLING_DISABLED', 'Esta clínica no utiliza cobranza a pacientes.')
   }
   if (actor.role !== 'ADMIN_CLINICA' && actor.role !== 'AUXILIAR') {
     return deny(
       'FORBIDDEN_CUT_PREPARATION',
-      'Solo Secretaría / Enfermería o AdminClinica preparan cortes económicos (CU-22).',
+      'Solo el personal auxiliar o el Administrador de Clínica preparan cortes económicos.',
     )
   }
   if (!specialist || specialist.tenantId !== tenant.id || specialist.role !== 'ESPECIALISTA') {
-    return deny('INVALID_SPECIALIST', 'Selecciona un especialista válido de la clínica (CU-22 A2).')
+    return deny('INVALID_SPECIALIST', 'Selecciona un especialista válido de la clínica.')
   }
   if (!periodStartGmt6 || !periodEndGmt6 || periodStartGmt6 > periodEndGmt6) {
-    return deny('INVALID_CUT_PERIOD', 'Define un rango de fechas válido en GMT-6.')
+    return deny('INVALID_CUT_PERIOD', 'Define un rango de fechas válido.')
   }
   if (selectedPayments.length === 0) {
-    return deny('NO_PAYMENTS_IN_PERIOD', 'Selecciona al menos un cobro disponible para preparar el corte (CU-22 A2).')
+    return deny('NO_PAYMENTS_IN_PERIOD', 'Selecciona al menos un cobro disponible para preparar el corte.')
   }
   const hasInvalidPayment = selectedPayments.some(
     (p) => p.tenantId !== tenant.id || p.specialistId !== specialist.id || p.cutId !== null,
@@ -380,7 +380,7 @@ export function canPrepareCut(
   if (hasInvalidPayment) {
     return deny(
       'PAYMENT_ALREADY_IN_CUT',
-      'Uno o más cobros seleccionados ya pertenecen a otro corte activo o a otro especialista (CU-22 A3).',
+      'Uno o más cobros seleccionados ya pertenecen a otro corte activo o a otro especialista.',
     )
   }
   return allow()
@@ -400,7 +400,7 @@ export function canReviseCut(
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica o cuenta inactivo.')
   }
   if (!tenant.usesBilling) {
-    return deny('BILLING_DISABLED', 'Esta clínica no utiliza Billing.')
+    return deny('BILLING_DISABLED', 'Esta clínica no utiliza cobranza a pacientes.')
   }
   if (actor.role !== 'ADMIN_CLINICA' && actor.role !== 'AUXILIAR') {
     return deny(
@@ -414,11 +414,11 @@ export function canReviseCut(
   if (cut.status === 'CONFIRMADO') {
     return deny(
       'CUT_ALREADY_CONFIRMED',
-      'El corte ya fue CONFIRMADO por el especialista y no admite modificación ordinaria (CU-22 A4).',
+      'El corte ya fue CONFIRMADO por el especialista y no admite modificación ordinaria.',
     )
   }
   if (!periodStartGmt6 || !periodEndGmt6 || periodStartGmt6 > periodEndGmt6) {
-    return deny('INVALID_CUT_PERIOD', 'Rango de periodo GMT-6 inválido.')
+    return deny('INVALID_CUT_PERIOD', 'Rango de periodo inválido.')
   }
   if (selectedPayments.length === 0) {
     return deny('NO_PAYMENTS_IN_PERIOD', 'El corte debe conservar al menos un cobro asociado.')
@@ -432,19 +432,18 @@ export function canReviseCut(
   if (invalidPayment) {
     return deny(
       'PAYMENT_ALREADY_IN_CUT',
-      'Existe un cobro asignado a otro corte o especialista (CU-22 A3).',
+      'Existe un cobro asignado a otro corte o especialista.',
     )
   }
   if (!adjustmentNote.trim()) {
     return deny(
       'ADJUSTMENT_NOTE_REQUIRED',
-      'Captura la nota trazable de corrección antes de reenviar el corte a PREPARADO (PC-05).',
+      'Captura la nota de corrección antes de reenviar el corte a PREPARADO.',
     )
   }
   return allow()
 }
 
-/** CU-23 + PC-05: Confirmar o reportar discrepancia (OBSERVADO con comentario obligatorio) por el especialista titular. */
 export function canResolveSpecialistCut(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -456,30 +455,30 @@ export function canResolveSpecialistCut(
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica o cuenta inactivo.')
   }
   if (!tenant.usesBilling) {
-    return deny('BILLING_DISABLED', 'Esta clínica no utiliza Billing.')
+    return deny('BILLING_DISABLED', 'Esta clínica no utiliza cobranza a pacientes.')
   }
   if (actor.role !== 'ESPECIALISTA') {
     return deny(
       'FORBIDDEN_CUT_RESOLUTION_ROLE',
-      'Solo el especialista titular del corte puede confirmarlo u observarlo (CU-23).',
+      'Solo el especialista titular del corte puede confirmarlo u observarlo.',
     )
   }
   if (!cut || cut.tenantId !== tenant.id || cut.specialistId !== actor.id) {
     return deny(
       'FORBIDDEN_CUT_OWNER',
-      'Este corte pertenece a otro especialista o clínica (CU-23 A1).',
+      'Este corte pertenece a otro especialista o clínica.',
     )
   }
   if (cut.status !== 'PREPARADO') {
     return deny(
       'CUT_NOT_PREPARED',
-      `Solo los cortes en estado PREPARADO admiten confirmación o nueva observación (estado actual: ${cut.status}) (CU-23 A2).`,
+      `Solo los cortes en estado PREPARADO admiten confirmación o nueva observación (estado actual: ${cut.status}).`,
     )
   }
   if (action === 'OBSERVE' && !comment.trim()) {
     return deny(
       'OBSERVATION_COMMENT_REQUIRED',
-      'El comentario describiendo la discrepancia es obligatorio para marcar el corte como OBSERVADO (CU-23 A3 / PC-05).',
+      'El comentario describiendo la discrepancia es obligatorio para marcar el corte como OBSERVADO.',
     )
   }
   return allow()
@@ -566,7 +565,7 @@ export function evaluatePlatformKpis(input: PlatformBiInput): {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Identity no respondió al consultar cuentas activas (CU-16 A1).',
+          reason: 'No fue posible consultar las cuentas activas en este momento.',
         }
       : {
           kpiKey: 'PLAN_OCCUPANCY',
@@ -580,7 +579,7 @@ export function evaluatePlatformKpis(input: PlatformBiInput): {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Agenda no respondió en la ventana GMT-6 solicitada (CU-16 A1).',
+          reason: 'No fue posible consultar la actividad de agenda en este momento.',
         }
       : {
           kpiKey: 'APPOINTMENT_ACTIVITY',
@@ -594,7 +593,7 @@ export function evaluatePlatformKpis(input: PlatformBiInput): {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Document no respondió al calcular volumen documental (CU-16 A1).',
+          reason: 'No fue posible calcular el consumo documental en este momento.',
         }
       : {
           kpiKey: 'DOCUMENT_CONSUMPTION',
@@ -678,14 +677,14 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
       status: 'NOT_APPLICABLE',
       data: null,
       evaluatedAtGmt6,
-      reason: 'Esta clínica no tiene Billing habilitado (CU-16 A2).',
+      reason: 'Esta clínica no tiene cobranza habilitada.',
     }
     cutsStatus = {
       kpiKey: 'CUTS_STATUS',
       status: 'NOT_APPLICABLE',
       data: null,
       evaluatedAtGmt6,
-      reason: 'Esta clínica no tiene Billing habilitado (CU-16 A2).',
+      reason: 'Esta clínica no tiene cobranza habilitada.',
     }
   } else if (faults?.billing) {
     recordedPayments = {
@@ -693,14 +692,14 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
       status: 'UNAVAILABLE',
       data: null,
       evaluatedAtGmt6,
-      reason: 'El servicio Billing no respondió al consultar cobros registrados (CU-16 A1).',
+      reason: 'No fue posible consultar los cobros registrados en este momento.',
     }
     cutsStatus = {
       kpiKey: 'CUTS_STATUS',
       status: 'UNAVAILABLE',
       data: null,
       evaluatedAtGmt6,
-      reason: 'El servicio Billing no respondió al consultar estado de cortes (CU-16 A1).',
+      reason: 'No fue posible consultar el estado de cortes en este momento.',
     }
   } else {
     const tenantPayments = payments.filter(
@@ -751,7 +750,7 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Agenda no respondió para esta clínica (CU-16 A1).',
+          reason: 'No fue posible consultar la agenda de esta clínica en este momento.',
         }
       : {
           kpiKey: 'AGENDA_ACTIVITY',
@@ -765,7 +764,7 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
           status: 'UNAVAILABLE',
           data: null,
           evaluatedAtGmt6,
-          reason: 'El servicio Clinical no respondió al contar atenciones finalizadas (CU-16 A1).',
+          reason: 'No fue posible consultar las atenciones finalizadas en este momento.',
         }
       : {
           kpiKey: 'COMPLETED_CONSULTATIONS',

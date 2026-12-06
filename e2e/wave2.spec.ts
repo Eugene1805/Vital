@@ -61,8 +61,8 @@ test.describe('Vital Oleada 2 E2E', () => {
     const errors = trackBrowserErrors(page)
 
     await page.goto('/login')
-    await page.getByRole('button', { name: /Cuentas ficticias y casos de prueba/i }).click()
-    await page.getByRole('button', { name: /AdminClinica \(Clínica Norte\)/i }).click()
+    await page.getByRole('button', { name: /Cuentas de prueba/i }).click()
+    await page.getByRole('button', { name: /Administrador \(Clínica Norte\)/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page).toHaveURL(/\/admin\/staff$/)
     await expect(page.getByRole('heading', { name: 'Personal, roles y vínculos auxiliares' })).toBeVisible()
@@ -118,7 +118,7 @@ test.describe('Vital Oleada 2 E2E', () => {
     // Frontera CU-10: AdminClinica no puede abrir Espacio Clínico
     await page.getByRole('link', { name: /Comprobar bloqueo Espacio Clínico/i }).click()
     await expect(page.getByRole('heading', { name: /Acceso denegado a esta vista/i })).toBeVisible()
-    await expect(page.getByText(/CONTROL TRANSVERSAL CU-10/i)).toBeVisible()
+    await expect(page.getByText(/ACCESO RESTRINGIDO/i)).toBeVisible()
     await expectNoHorizontalOverflow(page)
     expect(errors).toEqual([])
   })
@@ -222,7 +222,7 @@ test.describe('Vital Oleada 2 E2E', () => {
     await switchDemoProfile(page, /Dra\. Mendoza/i)
     await page.goto('/clinical/records/rec-norte-0103')
     await expect(page.getByRole('heading', { name: /Acceso denegado al Espacio Clínico/i })).toBeVisible()
-    await expect(page.getByText(/NO_CLINICAL_LINK/i)).toBeVisible()
+    await expect(page.getByText(/No tienes vínculo clínico vigente/i)).toBeVisible()
 
     await expectNoHorizontalOverflow(page)
     expect(errors).toEqual([])

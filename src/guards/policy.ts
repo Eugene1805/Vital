@@ -17,8 +17,8 @@ function deny(code: string, message: string): PolicyDecision {
 }
 
 export const ROLE_LABELS: Record<OrgRole, string> = {
-  SUPER_ADMIN: 'SuperAdmin de plataforma',
-  ADMIN_CLINICA: 'AdminClinica',
+  SUPER_ADMIN: 'Administrador de Plataforma',
+  ADMIN_CLINICA: 'Administrador de Clínica',
   ESPECIALISTA: 'Especialista',
   AUXILIAR: 'Secretaría / Enfermería (Auxiliar)',
 }
@@ -84,7 +84,7 @@ export function canAuthenticate(
   if (!accessState) {
     return deny(
       'TENANT_STATE_UNAVAILABLE',
-      'No fue posible verificar de forma confiable el estado del tenant para iniciar sesión.',
+      'No fue posible verificar el estado de la clínica para iniciar sesión.',
     )
   }
 
@@ -112,18 +112,17 @@ export function canAuthenticate(
   return allow()
 }
 
-/** CU-11: Solo SuperAdmin puede registrar clínicas y no se permiten slugs duplicados. */
 export function canCreateClinic(
   actor: StaffAccount | null,
   existingTenants: ClinicTenant[],
   slug: string,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'SUPER_ADMIN') {
-    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo SuperAdmin puede registrar nuevas clínicas.')
+    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo el Administrador de Plataforma puede registrar nuevas clínicas.')
   }
   const normalized = slug.trim().toLowerCase()
   if (!normalized) {
-    return deny('INVALID_SLUG', 'El identificador (slug) de la clínica es obligatorio.')
+    return deny('INVALID_SLUG', 'El código identificador de la clínica es obligatorio.')
   }
   const duplicated = existingTenants.some((t) => t.slug.toLowerCase() === normalized)
   if (duplicated) {
@@ -132,13 +131,12 @@ export function canCreateClinic(
   return allow()
 }
 
-/** CU-11 A3: Reintentar habilitación del administrador inicial solo aplica en estado PENDIENTE_ADMIN. */
 export function canCompleteInitialAdmin(
   actor: StaffAccount | null,
   tenant: ClinicTenant | undefined,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'SUPER_ADMIN') {
-    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo SuperAdmin puede completar la habilitación inicial.')
+    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo el Administrador de Plataforma puede completar la habilitación inicial.')
   }
   if (!tenant) {
     return deny('TENANT_NOT_FOUND', 'La clínica indicada no existe.')
@@ -152,7 +150,6 @@ export function canCompleteInitialAdmin(
   return allow()
 }
 
-/** CU-15: Solo SuperAdmin cambia entre ACTIVA y SUSPENDIDA; el motivo es obligatorio al suspender y opcional al reactivar. */
 export function canChangeClinicStatus(
   actor: StaffAccount | null,
   tenant: ClinicTenant | undefined,
@@ -160,7 +157,7 @@ export function canChangeClinicStatus(
   reason = '',
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'SUPER_ADMIN') {
-    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo SuperAdmin puede suspender o reactivar clínicas.')
+    return deny('FORBIDDEN_PLATFORM_ONLY', 'Solo el Administrador de Plataforma puede suspender o reactivar clínicas.')
   }
   if (!tenant) {
     return deny('TENANT_NOT_FOUND', 'La clínica indicada no existe.')
@@ -177,13 +174,12 @@ export function canChangeClinicStatus(
   if (targetStatus === 'SUSPENDIDA' && !reason.trim()) {
     return deny(
       'REASON_REQUIRED',
-      'El motivo administrativo es obligatorio para suspender una clínica (CU-15).',
+      'El motivo administrativo es obligatorio para suspender una clínica.',
     )
   }
   return allow()
 }
 
-/** CU-17: Solo SuperAdmin modifica plan, vigencia y cuotas; AdminClinica solo puede consultar su propio tenant. */
 export function canManageTenantPlan(
   actor: StaffAccount | null,
   tenant: ClinicTenant | undefined,
@@ -199,7 +195,7 @@ export function canManageTenantPlan(
     if (actor.role !== 'SUPER_ADMIN') {
       return deny(
         'FORBIDDEN_PLAN_WRITE',
-        'Solo SuperAdmin puede modificar el plan, vigencia o cuotas globales de la clínica.',
+        'Solo el Administrador de Plataforma puede modificar el plan, vigencia o cuotas globales de la clínica.',
       )
     }
     return allow()
@@ -223,7 +219,7 @@ export function canCreateStaff(
   requestedCanPrescribe: boolean,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA' || !tenant || actor.tenantId !== tenant.id) {
-    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo un AdminClinica activo de este tenant puede registrar personal.')
+    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo el Administrador de Clínica activo puede registrar personal.')
   }
   if (tenant.status !== 'ACTIVA') {
     return deny('TENANT_NOT_ACTIVE', 'No se puede registrar personal mientras la clínica no esté ACTIVA.')
@@ -231,25 +227,24 @@ export function canCreateStaff(
   if (requestedRole === 'SUPER_ADMIN') {
     return deny(
       'PRIVILEGE_ESCALATION_BLOCKED',
-      'AdminClinica no puede asignar el rol SuperAdmin ni privilegios superiores a su autoridad (CU-14).',
+      'El Administrador de Clínica no puede asignar el rol de Administrador de Plataforma ni privilegios superiores.',
     )
   }
   if (activeAccountsInTenant >= tenant.plan.maxActiveAccounts) {
     return deny(
       'QUOTA_REACHED',
-      `Cuota del plan alcanzada (${activeAccountsInTenant}/${tenant.plan.maxActiveAccounts} cuentas activas). Solicita ajuste de plan a SuperAdmin.`,
+      `Cuota del plan alcanzada (${activeAccountsInTenant}/${tenant.plan.maxActiveAccounts} cuentas activas). Solicita un ajuste de plan.`,
     )
   }
   if (requestedCanPrescribe && (requestedRole !== 'ESPECIALISTA' || !hasAttribution)) {
     return deny(
       'ATTRIBUTION_REQUIRED',
-      'Solo se puede habilitar la emisión de prescripciones a un Especialista con atribución profesional registrada (CU-14).',
+      'Solo se puede habilitar la emisión de recetas a un Especialista con atribución profesional registrada.',
     )
   }
   return allow()
 }
 
-/** CU-14: Modificación de rol predefinido y habilitación de prescripción sin escalación de privilegios. */
 export function canUpdateStaffRoleAndPermissions(
   actor: StaffAccount | null,
   target: StaffAccount | undefined,
@@ -258,7 +253,7 @@ export function canUpdateStaffRoleAndPermissions(
   hasAttribution: boolean,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA') {
-    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo AdminClinica puede modificar roles organizacionales.')
+    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo el Administrador de Clínica puede modificar roles organizacionales.')
   }
   if (!target || target.tenantId !== actor.tenantId) {
     return deny('TENANT_ISOLATION', 'La cuenta seleccionada no pertenece a tu clínica.')
@@ -266,19 +261,18 @@ export function canUpdateStaffRoleAndPermissions(
   if (nextRole === 'SUPER_ADMIN') {
     return deny(
       'PRIVILEGE_ESCALATION_BLOCKED',
-      'AdminClinica no puede conceder el rol SuperAdmin ni privilegios superiores a su propia autoridad (CU-14).',
+      'El Administrador de Clínica no puede conceder privilegios de plataforma ni superiores a su autoridad.',
     )
   }
   if (nextCanPrescribe && (nextRole !== 'ESPECIALISTA' || !hasAttribution)) {
     return deny(
       'ATTRIBUTION_REQUIRED',
-      'Habilitar emisión de prescripciones exige perfil Especialista y atribución profesional registrada (CU-14).',
+      'Habilitar emisión de recetas exige perfil Especialista y atribución profesional registrada.',
     )
   }
   return allow()
 }
 
-/** CU-12 + CU-17 A2: Activar o desactivar personal protegiendo la continuidad del último AdminClinica activo. */
 export function canToggleStaffActive(
   actor: StaffAccount | null,
   target: StaffAccount | undefined,
@@ -288,7 +282,7 @@ export function canToggleStaffActive(
   nextActive: boolean,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA' || !tenant || actor.tenantId !== tenant.id) {
-    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo un AdminClinica activo puede cambiar el estado de su personal.')
+    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo el Administrador de Clínica activo puede cambiar el estado de su personal.')
   }
   if (!target || target.tenantId !== tenant.id) {
     return deny('TENANT_ISOLATION', 'La cuenta indicada no pertenece a esta clínica.')
@@ -296,7 +290,7 @@ export function canToggleStaffActive(
   if (!nextActive && target.role === 'ADMIN_CLINICA' && activeAdminsInTenant <= 1) {
     return deny(
       'LAST_ADMIN_PROTECTED',
-      'Debe permanecer al menos un AdminClinica activo en la clínica para mantener la administración operativa.',
+      'Debe permanecer al menos un Administrador de Clínica activo para mantener la administración operativa.',
     )
   }
   if (nextActive && activeCountInTenant >= tenant.plan.maxActiveAccounts) {
@@ -308,7 +302,6 @@ export function canToggleStaffActive(
   return allow()
 }
 
-/** CU-12: Vincular auxiliares únicamente con especialistas activos del mismo tenant. */
 export function canUpdateAuxiliaryLinks(
   actor: StaffAccount | null,
   auxiliary: StaffAccount | undefined,
@@ -316,7 +309,7 @@ export function canUpdateAuxiliaryLinks(
   allAccounts: StaffAccount[],
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA') {
-    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo AdminClinica puede modificar vínculos organizativos.')
+    return deny('FORBIDDEN_ADMIN_CLINICA', 'Solo el Administrador de Clínica puede modificar vínculos organizativos.')
   }
   if (!auxiliary || auxiliary.tenantId !== actor.tenantId || auxiliary.role !== 'AUXILIAR') {
     return deny('INVALID_AUXILIARY', 'La cuenta seleccionada no corresponde a un auxiliar de tu clínica.')
@@ -333,7 +326,6 @@ export function canUpdateAuxiliaryLinks(
   return allow()
 }
 
-/** CU-10: Evaluación transversal de acceso por ruta y contexto de tenant. */
 export function evaluateRouteAccess(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -349,13 +341,13 @@ export function evaluateRouteAccess(
   if (scope === 'PLATFORM') {
     return actor.role === 'SUPER_ADMIN'
       ? allow()
-      : deny('FORBIDDEN_SCOPE', 'Esta sección pertenece a la administración global de Plataforma SaaS.')
+      : deny('FORBIDDEN_SCOPE', 'Esta sección pertenece a la administración general de Plataforma.')
   }
 
   if (actor.role === 'SUPER_ADMIN') {
     return deny(
       'FORBIDDEN_TENANT_CONTENT',
-      'Por separación multitenant (CU-10/CU-11), SuperAdmin no accede a operación interna ni contenido clínico de una clínica.',
+      'El Administrador de Plataforma no accede a la operación interna ni al contenido clínico de las clínicas.',
     )
   }
 
@@ -366,14 +358,14 @@ export function evaluateRouteAccess(
   if (tenant.status !== 'ACTIVA') {
     return deny(
       'TENANT_INACTIVE',
-      `La clínica se encuentra en estado ${tenant.status}; las operaciones del tenant están bloqueadas.`,
+      `La clínica se encuentra en estado ${tenant.status}; su operación está restringida.`,
     )
   }
 
   if (scope === 'CLINIC_ADMIN') {
     return actor.role === 'ADMIN_CLINICA'
       ? allow()
-      : deny('FORBIDDEN_ROLE', 'Esta sección administrativa está restringida al rol AdminClinica.')
+      : deny('FORBIDDEN_ROLE', 'Esta sección administrativa está restringida al Administrador de Clínica.')
   }
 
   if (scope === 'CLINIC_ADMIN_OR_AUX') {
@@ -381,7 +373,7 @@ export function evaluateRouteAccess(
       ? allow()
       : deny(
           'FORBIDDEN_ROLE',
-          'La gestión administrativa de pacientes y permisos corresponde a AdminClinica o personal auxiliar (CU-10).',
+          'La gestión administrativa de pacientes y permisos corresponde al Administrador de Clínica o al personal auxiliar.',
         )
   }
 
@@ -397,7 +389,7 @@ export function evaluateRouteAccess(
     }
     return deny(
       'FORBIDDEN_PATIENT_REGISTER',
-      'Tu cuenta no tiene habilitada la facultad administrativa para registrar pacientes (CU-01).',
+      'Tu cuenta no tiene habilitada la facultad administrativa para registrar pacientes.',
     )
   }
 
@@ -412,7 +404,7 @@ export function evaluateRouteAccess(
       ? allow()
       : deny(
           'FORBIDDEN_CLINICAL_SPACE',
-          'El Espacio Clínico está separado de la administración y restringido a Especialistas autorizados (CU-10).',
+          'El Espacio Clínico está separado de la administración y restringido a Especialistas autorizados.',
         )
   }
 

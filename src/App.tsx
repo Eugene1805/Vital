@@ -21,6 +21,7 @@ import { AdminStaffPage } from './features/tenants-staff/AdminStaffPage.tsx'
 import { PlatformClinicsPage } from './features/tenants-staff/PlatformClinicsPage.tsx'
 import { AuxiliaryWorkspacePage } from './features/workspaces/AuxiliaryWorkspacePage.tsx'
 import { ClinicalWorkspacePage } from './features/workspaces/ClinicalWorkspacePage.tsx'
+import { DEV_TOOLS_ENABLED } from './config/devTools.ts'
 import { defaultRouteForRole } from './guards/policy.ts'
 import { RouteGuard } from './guards/RouteGuard.tsx'
 import { AdminClinicLayout } from './layouts/AdminClinicLayout.tsx'
@@ -328,7 +329,7 @@ function App() {
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-        <DevRoleSwitcher />
+        {DEV_TOOLS_ENABLED ? <DevRoleSwitcher /> : null}
       </BrowserRouter>
     </MockStoreProvider>
   )

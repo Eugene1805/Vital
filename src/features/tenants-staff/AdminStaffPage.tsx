@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { RxIcon } from '../../design-system/Icons.tsx'
@@ -242,7 +243,7 @@ export function AdminStaffPage() {
     setModal(null)
     setBanner({
       tone: 'positive',
-      text: `Rol y facultades organizacionales actualizados para ${targetName} (con auditoría GMT-6).`,
+      text: `Rol y facultades actualizados para ${targetName}.`,
     })
   }
 
@@ -312,12 +313,12 @@ export function AdminStaffPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">CU-12 · CU-14 · CU-17</p>
+          <p className="text-xs font-medium text-clinical">Administración de personal</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             Personal, roles y vínculos auxiliares
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Cuentas independientes de {currentTenant.name}. AdminClinica solo concede perfiles predefinidos dentro de su autoridad.
+            Administración de cuentas, perfiles y permisos dentro de {currentTenant.name}.
           </p>
         </div>
         <button
@@ -329,7 +330,6 @@ export function AdminStaffPage() {
         </button>
       </div>
 
-      {/* Cuota del plan (CU-17 A2) */}
       <section
         aria-label="Ocupación de cuota del plan"
         className={`rounded-lg border p-4 ${
@@ -343,8 +343,8 @@ export function AdminStaffPage() {
             </p>
             <p className="mt-0.5 text-xs text-ink-muted">
               {quotaReached
-                ? 'Cuota alcanzada (CU-17 A2): desactiva una cuenta o solicita ampliación a SuperAdmin. No existen cargos automáticos por sobrecupo.'
-                : 'Las cuentas desactivadas conservan su autoría clínica histórica y liberan cupo para nuevas altas.'}
+                ? 'Cuota alcanzada: desactiva una cuenta o solicita ampliación al Administrador de Plataforma.'
+                : 'Las cuentas desactivadas conservan su historial clínico previo y liberan cupo para nuevas altas.'}
             </p>
           </div>
           <StatusBadge
@@ -378,7 +378,7 @@ export function AdminStaffPage() {
         <search>
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="grid gap-3 md:grid-cols-[1fr_12rem_11rem_12rem]"
+            className={`grid gap-3 ${DEV_TOOLS_ENABLED ? 'md:grid-cols-[1fr_12rem_11rem_12rem]' : 'md:grid-cols-[1fr_12rem_11rem]'}`}
           >
             <div>
               <label htmlFor="staff-search" className="block text-xs font-semibold text-ink">
@@ -396,7 +396,7 @@ export function AdminStaffPage() {
 
             <div>
               <label htmlFor="staff-role-filter" className="block text-xs font-semibold text-ink">
-                Rol predefinido
+                Rol
               </label>
               <select
                 id="staff-role-filter"
@@ -405,7 +405,7 @@ export function AdminStaffPage() {
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
               >
                 <option value="ALL">Todos los roles</option>
-                <option value="ADMIN_CLINICA">AdminClinica</option>
+                <option value="ADMIN_CLINICA">Administrador de Clínica</option>
                 <option value="ESPECIALISTA">Especialista</option>
                 <option value="AUXILIAR">Auxiliar</option>
               </select>
@@ -427,21 +427,23 @@ export function AdminStaffPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="staff-view-mode" className="block text-xs font-semibold text-ink">
-                Estado de vista
-              </label>
-              <select
-                id="staff-view-mode"
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ready">Datos disponibles</option>
-                <option value="loading">Simular carga</option>
-                <option value="error">Simular error</option>
-              </select>
-            </div>
+            {DEV_TOOLS_ENABLED ? (
+              <div>
+                <label htmlFor="staff-view-mode" className="block text-xs font-semibold text-ink">
+                  Estado de vista
+                </label>
+                <select
+                  id="staff-view-mode"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                  className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                >
+                  <option value="ready">Datos disponibles</option>
+                  <option value="loading">Simular carga</option>
+                  <option value="error">Simular error</option>
+                </select>
+              </div>
+            ) : null}
           </form>
         </search>
       </section>
@@ -450,7 +452,7 @@ export function AdminStaffPage() {
         <StateView
           mode="loading"
           title="Cargando personal de la clínica..."
-          message="Consultando cuentas, roles predefinidos y vínculos organizativos vigentes."
+          message="Consultando cuentas, roles y vínculos vigentes."
         />
       ) : viewMode === 'error' || (viewMode === 'ready' && authMode === 'identity' && identityDirectoryError) ? (
         <StateView
@@ -459,7 +461,7 @@ export function AdminStaffPage() {
           message={
             authMode === 'identity' && viewMode === 'ready' && identityDirectoryError
               ? identityDirectoryError
-              : 'Fallo simulado de comunicación con Identity dentro del tenant.'
+              : 'Ocurrió un problema al consultar el directorio de personal.'
           }
           onRetry={() => {
             if (viewMode === 'error') {
@@ -570,7 +572,7 @@ export function AdminStaffPage() {
                         </div>
                       ) : (
                         <p className="text-xs text-ink-muted">
-                          Administración operativa del tenant
+                          Administración operativa de la clínica
                         </p>
                       )}
                     </td>
@@ -616,11 +618,11 @@ export function AdminStaffPage() {
         </div>
       )}
 
-      {/* Modal CU-12: Alta de personal */}
+      {/* Modal: Alta de personal */}
       <ModalDialog
         open={modal?.type === 'create'}
-        title="Agregar integrante al personal (CU-12)"
-        description={`Cuenta exclusiva para ${currentTenant.name}, sin identidad global compartida.`}
+        title="Agregar integrante al personal"
+        description={`Cuenta exclusiva para ${currentTenant.name}.`}
         onClose={() => setModal(null)}
         closeOnBackdrop={false}
       >
@@ -660,7 +662,7 @@ export function AdminStaffPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="staff-role" className="block font-semibold text-ink">
-                Rol predefinido (catálogo cerrado)
+                Rol en la clínica
               </label>
               <select
                 id="staff-role"
@@ -674,10 +676,10 @@ export function AdminStaffPage() {
               >
                 <option value="ESPECIALISTA">Especialista</option>
                 <option value="AUXILIAR">Secretaría / Enfermería (Auxiliar)</option>
-                <option value="ADMIN_CLINICA">AdminClinica</option>
+                <option value="ADMIN_CLINICA">Administrador de Clínica</option>
               </select>
               <p className="mt-1 text-xs text-ink-muted">
-                SuperAdmin no forma parte de los roles asignables por la clínica (CU-14).
+                Solo se asignan perfiles operativos dentro de esta clínica.
               </p>
             </div>
             <div>
@@ -690,7 +692,7 @@ export function AdminStaffPage() {
                       onChange={(e) => setGenerateTempPassword(e.target.checked)}
                       className="mt-0.5"
                     />
-                    <span>Generar contraseña temporal segura en Identity</span>
+                    <span>Generar contraseña temporal segura</span>
                   </label>
                   {!generateTempPassword ? (
                     <div>
@@ -707,14 +709,14 @@ export function AdminStaffPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-ink-muted">
-                      Identity generará una clave aleatoria de 12 caracteres y marcará cambio obligatorio.
+                      Se generará una clave aleatoria y se solicitará cambiarla en el primer acceso.
                     </p>
                   )}
                 </div>
               ) : (
                 <>
                   <label htmlFor="staff-pass" className="block font-semibold text-ink">
-                    Contraseña demo
+                    Contraseña inicial
                   </label>
                   <input
                     id="staff-pass"
@@ -731,11 +733,11 @@ export function AdminStaffPage() {
           {role === 'ESPECIALISTA' ? (
             <fieldset className="space-y-3 rounded-md border border-divider p-3.5">
               <legend className="px-1 text-xs font-semibold text-ink">
-                Especialidad y atribución profesional ficticia
+                Especialidad y acreditación profesional
               </legend>
               <div>
                 <label htmlFor="staff-specialty" className="block text-xs font-semibold text-ink">
-                  Especialidad (agrupación de vistas)
+                  Especialidad
                 </label>
                 <input
                   id="staff-specialty"
@@ -748,7 +750,7 @@ export function AdminStaffPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="staff-license" className="block text-xs font-semibold text-ink">
-                    Cédula / atribución ficticia
+                    Cédula profesional
                   </label>
                   <input
                     id="staff-license"
@@ -760,12 +762,12 @@ export function AdminStaffPage() {
                       if (!val.trim()) setCanPrescribe(false)
                     }}
                     className="mt-1 w-full rounded-md border px-3 py-2 font-mono"
-                    placeholder="CED-FICT-8840"
+                    placeholder="CED-8840"
                   />
                 </div>
                 <div>
                   <label htmlFor="staff-title" className="block text-xs font-semibold text-ink">
-                    Título o respaldo registrado
+                    Título profesional
                   </label>
                   <input
                     id="staff-title"
@@ -790,11 +792,11 @@ export function AdminStaffPage() {
                   className="mt-0.5"
                 />
                 <span>
-                  Habilitar emisión de prescripciones farmacológicas (CU-07).{' '}
+                  Habilitar emisión de prescripciones farmacológicas.{' '}
                   <span className="text-xs text-ink-muted">
                     {hasNewCreateAttribution
-                      ? 'Comprobación administrativa ficticia lista.'
-                      : 'Bloqueado hasta capturar cédula y título ficticios.'}
+                      ? 'Listo para habilitar.'
+                      : 'Requiere capturar cédula y título profesional.'}
                   </span>
                 </span>
               </label>
@@ -803,7 +805,7 @@ export function AdminStaffPage() {
 
           <fieldset className="space-y-2 rounded-md border border-divider p-3.5">
             <legend className="px-1 text-xs font-semibold text-ink">
-              Facultades administrativas operativas (no otorgan lectura clínica general)
+              Facultades administrativas operativas (sin lectura clínica general)
             </legend>
             <label className="flex items-center gap-2.5">
               <input
@@ -811,7 +813,7 @@ export function AdminStaffPage() {
                 checked={canRegisterPatients}
                 onChange={(e) => setCanRegisterPatients(e.target.checked)}
               />
-              <span>Registrar pacientes de la clínica (CU-01)</span>
+              <span>Registrar pacientes de la clínica</span>
             </label>
             {role === 'ADMIN_CLINICA' || role === 'AUXILIAR' ? (
               <label className="flex items-center gap-2.5">
@@ -820,7 +822,7 @@ export function AdminStaffPage() {
                   checked={canAssignInitialPrimary}
                   onChange={(e) => setCanAssignInitialPrimary(e.target.checked)}
                 />
-                <span>Asignar responsable principal inicial en alta (CU-02)</span>
+                <span>Asignar responsable principal inicial en alta</span>
               </label>
             ) : null}
             {role === 'AUXILIAR' ? (
@@ -830,7 +832,7 @@ export function AdminStaffPage() {
                   checked={canUploadStudies}
                   onChange={(e) => setCanUploadStudies(e.target.checked)}
                 />
-                <span>Cargar estudios PDF dentro de ámbito autorizado (CU-04)</span>
+                <span>Cargar estudios PDF dentro de ámbito autorizado</span>
               </label>
             ) : null}
           </fieldset>
@@ -860,24 +862,23 @@ export function AdminStaffPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-14: Rol y facultades organizacionales */}
+      {/* Modal: Rol y facultades organizacionales */}
       <ModalDialog
         open={modal?.type === 'roles'}
-        title="Rol y facultades organizacionales (CU-14)"
+        title="Rol y facultades"
         description={modal?.type === 'roles' ? modal.account.fullName : undefined}
         onClose={() => setModal(null)}
       >
         {modal?.type === 'roles' ? (
           <form onSubmit={handleRoleSubmit} className="space-y-4 text-sm">
             <div className="rounded-md border border-blue-300 bg-info-bg p-3 text-xs text-info-ink">
-              <strong>Separación de autoridad (CU-14):</strong> AdminClinica puede conceder
-              facultades médicas administrativas aunque no ejerza medicina personalmente, pero nunca
-              puede conceder el rol SuperAdmin ni otorgar acceso clínico por paciente (CU-10).
+              <strong>Autoridad de la clínica:</strong> El administrador puede asignar perfiles locales
+              y habilitar prescripción médica sin acceder al contenido clínico de los pacientes.
             </div>
 
             <div>
               <label htmlFor="edit-staff-role" className="block font-semibold text-ink">
-                Perfil organizacional predefinido
+                Perfil en la clínica
               </label>
               <select
                 id="edit-staff-role"
@@ -889,7 +890,7 @@ export function AdminStaffPage() {
                 }}
                 className="mt-1 w-full rounded-md border px-3 py-2"
               >
-                <option value="ADMIN_CLINICA">AdminClinica</option>
+                <option value="ADMIN_CLINICA">Administrador de Clínica</option>
                 <option value="ESPECIALISTA">Especialista</option>
                 <option value="AUXILIAR">Secretaría / Enfermería (Auxiliar)</option>
               </select>
@@ -898,12 +899,12 @@ export function AdminStaffPage() {
             {editRole === 'ESPECIALISTA' ? (
               <fieldset className="space-y-3 rounded-md border border-divider p-3.5">
                 <legend className="px-1 text-xs font-semibold text-ink">
-                  Atribución profesional y habilitación de prescripción
+                  Acreditación profesional y prescripción
                 </legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="edit-license-code" className="block text-xs font-semibold text-ink">
-                      Cédula / atribución ficticia
+                      Cédula profesional
                     </label>
                     <input
                       id="edit-license-code"
@@ -915,7 +916,7 @@ export function AdminStaffPage() {
                   </div>
                   <div>
                     <label htmlFor="edit-license-title" className="block text-xs font-semibold text-ink">
-                      Título registrado
+                      Título profesional
                     </label>
                     <input
                       id="edit-license-title"
@@ -936,11 +937,11 @@ export function AdminStaffPage() {
                     className="mt-0.5"
                   />
                   <span>
-                    Habilitar emisión de prescripciones (CU-07).{' '}
+                    Habilitar emisión de prescripciones.{' '}
                     <span className="text-xs text-ink-muted">
                       {hasEffectiveEditAttribution
-                        ? 'Atribución verificada administrativamente (sin certificación legal).'
-                        : 'Requiere registrar cédula y título ficticios antes de habilitar.'}
+                        ? 'Acreditación profesional capturada.'
+                        : 'Requiere capturar cédula y título profesional antes de habilitar.'}
                     </span>
                   </span>
                 </label>
@@ -957,7 +958,7 @@ export function AdminStaffPage() {
                   checked={editCanRegisterPatients}
                   onChange={(e) => setEditCanRegisterPatients(e.target.checked)}
                 />
-                <span>Registrar pacientes (CU-01)</span>
+                <span>Registrar pacientes</span>
               </label>
               {editRole === 'ADMIN_CLINICA' || editRole === 'AUXILIAR' ? (
                 <label className="flex items-center gap-2.5">
@@ -966,7 +967,7 @@ export function AdminStaffPage() {
                     checked={editCanAssignPrimary}
                     onChange={(e) => setEditCanAssignPrimary(e.target.checked)}
                   />
-                  <span>Establecer responsable principal inicial (CU-02)</span>
+                  <span>Establecer responsable principal inicial</span>
                 </label>
               ) : null}
               {editRole === 'AUXILIAR' ? (
@@ -976,34 +977,36 @@ export function AdminStaffPage() {
                     checked={editCanUploadStudies}
                     onChange={(e) => setEditCanUploadStudies(e.target.checked)}
                   />
-                  <span>Cargar estudios PDF autorizados (CU-04)</span>
+                  <span>Cargar estudios PDF autorizados</span>
                 </label>
               ) : null}
             </fieldset>
 
-            <div className="rounded-md border border-slate-300 bg-slate-50 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink">
-                  Verificación de límite de delegación (CU-14 A1)
-                </span>
-                <button
-                  type="button"
-                  onClick={handleTestSuperAdminEscalation}
-                  className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
-                >
-                  Probar asignar SuperAdmin
-                </button>
+            {DEV_TOOLS_ENABLED ? (
+              <div className="rounded-md border border-slate-300 bg-slate-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink">
+                    Verificación de límite de delegación
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleTestSuperAdminEscalation}
+                    className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
+                  >
+                    Probar asignar SuperAdmin
+                  </button>
+                </div>
+                {escalationTestResult ? (
+                  <p role="status" className="mt-2 text-xs font-medium text-critical-ink">
+                    {escalationTestResult}
+                  </p>
+                ) : null}
               </div>
-              {escalationTestResult ? (
-                <p role="status" className="mt-2 text-xs font-medium text-critical-ink">
-                  {escalationTestResult}
-                </p>
-              ) : null}
-            </div>
+            ) : null}
 
             {modal.account.roleAuditLog.length > 0 ? (
               <div>
-                <p className="text-xs font-semibold text-ink">Auditoría reciente de cambios (GMT-6)</p>
+                <p className="text-xs font-semibold text-ink">Auditoría reciente de cambios</p>
                 <ul className="mt-1.5 space-y-1.5">
                   {modal.account.roleAuditLog.slice(0, 3).map((entry) => (
                     <li
@@ -1044,19 +1047,19 @@ export function AdminStaffPage() {
         ) : null}
       </ModalDialog>
 
-      {/* Modal CU-12: Especialistas vinculados al auxiliar */}
+      {/* Modal: Especialistas vinculados al auxiliar */}
       <ModalDialog
         open={modal?.type === 'links'}
-        title="Especialistas vinculados al auxiliar (CU-12)"
+        title="Especialistas vinculados al auxiliar"
         description={modal?.type === 'links' ? modal.account.fullName : undefined}
         onClose={() => setModal(null)}
       >
         {modal?.type === 'links' ? (
           <form onSubmit={handleLinksSubmit} className="space-y-4 text-sm">
             <p className="text-ink-muted">
-              Un paciente entra al ámbito ordinario de este auxiliar únicamente si alguno de los
-              especialistas aquí vinculados figura como responsable principal o tratante vigente del
-              paciente (CU-10).
+              Un paciente forma parte del ámbito ordinario de este auxiliar únicamente si alguno de
+              los especialistas aquí vinculados figura como responsable principal o tratante vigente
+              del paciente.
             </p>
 
             {activeSpecialists.length === 0 ? (
@@ -1122,13 +1125,13 @@ export function AdminStaffPage() {
         ) : null}
       </ModalDialog>
 
-      {/* Modal CU-12 A2: Desactivar o reactivar cuenta */}
+      {/* Modal: Desactivar o reactivar cuenta */}
       <ModalDialog
         open={modal?.type === 'toggleActive'}
         title={
           modal?.type === 'toggleActive' && modal.account.active
-            ? 'Desactivar cuenta de personal (CU-12)'
-            : 'Reactivar cuenta de personal (CU-12)'
+            ? 'Desactivar cuenta de personal'
+            : 'Reactivar cuenta de personal'
         }
         onClose={() => setModal(null)}
       >
@@ -1140,7 +1143,7 @@ export function AdminStaffPage() {
             </div>
             <p className="text-ink-muted">
               {modal.account.active
-                ? 'La desactivación revoca el inicio de sesión y libera un cupo del plan, pero conserva intactos expedientes, notas cerradas, recetas y autoría histórica. Los borradores abiertos de un especialista desactivado permanecen en espera de política excepcional [PENDIENTE DETALLE].'
+                ? 'La desactivación revoca el inicio de sesión y libera un cupo del plan, conservando intactos expedientes, notas cerradas, recetas y su autoría histórica.'
                 : 'Al reactivar la cuenta se consumirá un lugar de la cuota del plan vigente.'}
             </p>
             {toggleError ? (

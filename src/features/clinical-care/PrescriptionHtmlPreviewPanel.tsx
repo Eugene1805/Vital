@@ -58,7 +58,7 @@ export function PrescriptionHtmlPreviewPanel({
           error:
             err instanceof PrescriptionApiError
               ? err.problem.message
-              : 'No fue posible descargar la plantilla HTML desde saas-prescription.',
+              : 'No fue posible cargar la vista previa de la receta.',
         })
       })
 
@@ -80,11 +80,11 @@ export function PrescriptionHtmlPreviewPanel({
   return (
     <div className="space-y-2 border-t border-divider pt-3 print:hidden">
       <p className="text-xs font-semibold text-ink">
-        Plantilla HTML oficial generada por saas-prescription
+        Vista previa oficial de la receta
       </p>
       {loading ? (
         <p className="rounded-md border border-divider bg-slate-50 p-3 text-xs text-ink-muted">
-          Generando plantilla HTML oficial desde saas-prescription...
+          Generando vista previa de la receta...
         </p>
       ) : activeState?.error ? (
         <p

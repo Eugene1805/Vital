@@ -13,10 +13,10 @@ export function AdminPlanPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="font-mono text-xs font-medium text-clinical">CU-17 (Solo lectura en clínica)</p>
+        <p className="text-xs font-medium text-clinical">Resumen del servicio contratado</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">Plan, vigencia y cuotas</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Condiciones comerciales SaaS de {currentTenant.name}. AdminClinica puede consultarlas, pero solo SuperAdmin puede modificarlas.
+          Condiciones comerciales de {currentTenant.name}. Consulta de vigencia, ocupación y módulos habilitados.
         </p>
       </div>
 
@@ -44,26 +44,26 @@ export function AdminPlanPage() {
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-ink-muted">Renovación simulada</dt>
+              <dt className="text-ink-muted">Renovación automática</dt>
               <dd className="font-semibold text-ink">
-                {currentTenant.plan.simulatedRenewalEnabled ? 'Habilitada (simulación)' : 'Desactivada'}
+                {currentTenant.plan.simulatedRenewalEnabled ? 'Habilitada' : 'Desactivada'}
               </dd>
             </div>
           </dl>
         </div>
 
         <div className="rounded-lg border border-divider bg-surface p-5">
-          <h2 className="text-lg font-bold text-ink">Alcance operativo del tenant</h2>
+          <h2 className="text-lg font-bold text-ink">Alcance operativo de la clínica</h2>
           <ul className="mt-3 space-y-2 text-sm text-ink-muted">
             <li>
-              <strong className="text-ink">Billing a pacientes:</strong>{' '}
+              <strong className="text-ink">Cobranza a pacientes:</strong>{' '}
               {currentTenant.usesBilling
-                ? 'Habilitado (ciclo independiente en Oleada 4, sin relación con cobros SaaS).'
+                ? 'Habilitado para registrar cargos, cobros y cortes en la clínica.'
                 : 'No aplica en esta clínica (indicadores económicos mostrarán No aplica).'}
             </li>
             <li>
               <strong className="text-ink">Límite de modificación:</strong> cualquier ampliación de
-              cuotas o cambio de plan requiere solicitud a SuperAdmin de Plataforma.
+              cuotas o cambio de plan requiere solicitud al Administrador de Plataforma.
             </li>
             <li>
               <strong className="text-ink">Separación clínica:</strong> este panel comercial no

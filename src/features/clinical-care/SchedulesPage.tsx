@@ -87,7 +87,7 @@ function WeeklySlotsEditor({
           </div>
           <div>
             <label htmlFor={`${idPrefix}-start`} className="block text-xs font-semibold text-ink">
-              Inicio (GMT-6)
+              Inicio
             </label>
             <input
               id={`${idPrefix}-start`}
@@ -99,7 +99,7 @@ function WeeklySlotsEditor({
           </div>
           <div>
             <label htmlFor={`${idPrefix}-end`} className="block text-xs font-semibold text-ink">
-              Fin (GMT-6)
+              Fin
             </label>
             <input
               id={`${idPrefix}-end`}
@@ -141,7 +141,7 @@ function WeeklySlotsEditor({
               <div>
                 <p className="font-semibold text-ink">{SCHEDULE_DAY_LABELS[slot.dayOfWeek]}</p>
                 <p className="font-mono text-ink-muted">
-                  {slot.startTime} - {slot.endTime} GMT-6
+                  {slot.startTime} - {slot.endTime}
                 </p>
               </div>
               {!disabled ? (
@@ -277,7 +277,7 @@ export function SchedulesPage() {
       const msg =
         err instanceof AgendaApiError
           ? err.problem.message
-          : `No fue posible conectar con saas-agenda en ${agendaApiUrl}.`
+          : 'No fue posible consultar los horarios en este momento.'
       setLiveLoadErrorKey(requestKey)
       setBanner({ tone: 'critical', text: msg })
     }
@@ -324,7 +324,7 @@ export function SchedulesPage() {
         const msg =
           err instanceof AgendaApiError
             ? err.problem.message
-            : `No fue posible conectar con saas-agenda en ${agendaApiUrl}.`
+            : 'No fue posible consultar los horarios en este momento.'
         setLiveLoadErrorKey(requestKey)
         setBanner({ tone: 'critical', text: msg })
       })
@@ -332,7 +332,7 @@ export function SchedulesPage() {
     return () => {
       cancelled = true
     }
-  }, [agendaApiUrl, agendaClient, authMode, currentTenant, isSpecialistSelf, targetSpecialistId])
+  }, [agendaClient, authMode, currentTenant, isSpecialistSelf, targetSpecialistId])
 
   if (!currentUser || !currentTenant) return null
 
@@ -406,7 +406,7 @@ export function SchedulesPage() {
         await loadLiveSchedules()
         setBanner({
           tone: 'positive',
-          text: 'Horario general de la clínica guardado en saas-agenda (GMT-6).',
+          text: 'Horario general de la clínica guardado correctamente.',
         })
       } catch (err) {
         const msg =
@@ -426,7 +426,7 @@ export function SchedulesPage() {
     }
     setBanner(
       decision.allowed
-        ? { tone: 'positive', text: 'Horario general de la clínica actualizado (GMT-6).' }
+        ? { tone: 'positive', text: 'Horario general de la clínica actualizado correctamente.' }
         : {
             tone: 'critical',
             text: extractConflictDetails(decision.message, decision.conflictingSlotsGmt6),
@@ -451,7 +451,7 @@ export function SchedulesPage() {
           tone: 'positive',
           text: useClinicFallback
             ? 'El especialista ahora hereda el horario general de la clínica.'
-            : 'Horario propio del especialista guardado en saas-agenda (GMT-6).',
+            : 'Horario propio del especialista guardado correctamente.',
         })
       } catch (err) {
         const msg =
@@ -476,7 +476,7 @@ export function SchedulesPage() {
     }
     setBanner(
       decision.allowed
-        ? { tone: 'positive', text: 'Horario del especialista actualizado en GMT-6.' }
+        ? { tone: 'positive', text: 'Horario del especialista actualizado correctamente.' }
         : {
             tone: 'critical',
             text: extractConflictDetails(decision.message, decision.conflictingSlotsGmt6),
@@ -503,7 +503,7 @@ export function SchedulesPage() {
         await loadLiveSchedules()
         setBanner({
           tone: 'positive',
-          text: 'Excepción de fecha registrada en saas-agenda (GMT-6).',
+          text: 'Excepción de fecha registrada correctamente.',
         })
       } catch (err) {
         const msg =
@@ -527,7 +527,7 @@ export function SchedulesPage() {
     })
     if (decision.allowed) {
       setExReason('')
-      setBanner({ tone: 'positive', text: 'Excepción de fecha guardada (GMT-6).' })
+      setBanner({ tone: 'positive', text: 'Excepción de fecha guardada correctamente.' })
     } else {
       setBanner({
         tone: 'critical',
@@ -578,8 +578,8 @@ export function SchedulesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">
-            CU-18 · HORARIOS Y DISPONIBILIDAD (GMT-6)
+          <p className="text-xs font-medium text-clinical">
+            Horarios y disponibilidad
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             {isSpecialistSelf
@@ -588,15 +588,10 @@ export function SchedulesPage() {
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             {isSpecialistSelf
-              ? 'Configura tus turnos semanales y días inhábiles. Cualquier recorte que afecte citas futuras activas es bloqueado para proteger la agenda (D-AG-01 / D-AG-03).'
-              : 'Define el horario base de la clínica y los turnos específicos de cada especialista con validación anti-huérfanas contra citas futuras.'}
+              ? 'Configura tus turnos semanales y días inhábiles. Cualquier recorte que afecte citas futuras activas queda bloqueado para proteger la agenda.'
+              : 'Define el horario base de la clínica y los turnos específicos de cada especialista protegiendo las citas futuras.'}
           </p>
         </div>
-
-        <StatusBadge
-          tone={authMode === 'identity' ? 'info' : 'neutral'}
-          label={authMode === 'identity' ? 'Agenda API (.NET 10)' : 'Modo Mock local'}
-        />
       </div>
 
       {banner ? (
@@ -620,7 +615,7 @@ export function SchedulesPage() {
       ) : null}
 
       {loading ? (
-        <p className="text-sm text-ink-muted">Sincronizando horarios con saas-agenda...</p>
+        <p className="text-sm text-ink-muted">Cargando horarios...</p>
       ) : null}
 
       {/* Horario base de la clínica */}
@@ -743,7 +738,7 @@ export function SchedulesPage() {
         <form onSubmit={handleSaveException} className="grid gap-3 rounded-md border border-divider bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="ex-date" className="block text-xs font-semibold text-ink">
-              Fecha (GMT-6)
+              Fecha
             </label>
             <input
               id="ex-date"
@@ -840,7 +835,7 @@ export function SchedulesPage() {
                     {formatDateGmt6(ex.dateGmt6)}:{' '}
                     {ex.isUnavailable
                       ? 'Día inhábil completo'
-                      : `Jornada especial ${ex.customStartTime} - ${ex.customEndTime} GMT-6`}
+                      : `Jornada especial ${ex.customStartTime} - ${ex.customEndTime}`}
                   </p>
                   <p className="text-xs text-ink-muted">
                     {ex.reason} (registrado por {ex.createdByName})
@@ -860,19 +855,19 @@ export function SchedulesPage() {
         )}
       </section>
 
-      {/* Próximas citas en solo lectura para Especialista (D-AG-01) */}
+      {/* Próximas citas en solo lectura para Especialista */}
       {isSpecialistSelf ? (
         <section className="rounded-lg border border-divider bg-surface p-5 space-y-3">
           <div>
             <h2 className="text-lg font-bold text-ink">Mis citas programadas (solo lectura)</h2>
             <p className="text-xs text-ink-muted">
-              La creación, reprogramación y actualización administrativa de citas corresponde a AdminClinica y personal auxiliar (D-AG-01).
+              La creación, reprogramación y actualización de citas corresponde al Administrador de Clínica y al personal auxiliar.
             </p>
           </div>
 
           {authMode === 'identity' ? (
             liveOwnAppointments.length === 0 ? (
-              <p className="text-xs text-ink-muted">Sin citas registradas en saas-agenda.</p>
+              <p className="text-xs text-ink-muted">Sin citas programadas por el momento.</p>
             ) : (
               <ul className="space-y-2">
                 {liveOwnAppointments.map((apt) => {

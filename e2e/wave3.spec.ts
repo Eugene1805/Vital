@@ -75,7 +75,7 @@ test.describe('Vital Oleada 3 E2E', () => {
     // Entrar a Ficha administrativa del paciente e ir a Preparación preliminar (CU-19) sin requerir cita
     await aptRow.getByRole('link', { name: 'Ficha' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101$/)
-    await page.getByRole('link', { name: 'Preparación preliminar (CU-19)' }).click()
+    await page.getByRole('link', { name: 'Preparación preliminar' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101\/triage$/)
 
     await page.locator('#triage-allergies').fill('Niega nuevas alergias en admisión')
@@ -181,7 +181,7 @@ test.describe('Vital Oleada 3 E2E', () => {
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101$/)
 
     // CU-04: rechazar no-PDF y aceptar PDF sin exponer notas clínicas
-    await page.getByRole('button', { name: 'Cargar estudio PDF (CU-04)' }).click()
+    await page.getByRole('button', { name: 'Cargar estudio PDF' }).click()
     const uploadDialog = page.locator('dialog[open]')
     await expect(uploadDialog).toBeVisible()
 

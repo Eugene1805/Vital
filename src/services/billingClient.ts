@@ -491,7 +491,7 @@ export function createBillingClient(baseUrl: string) {
         parseBillingProblemDetails(
           response.status,
           payload,
-          `Error en saas-billing (${response.status}).`,
+          `No fue posible completar la solicitud económica (${response.status}).`,
         ),
       )
     }
@@ -509,7 +509,7 @@ export function createBillingClient(baseUrl: string) {
       throw new BillingApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'No existe sesión JWT activa para consultar saas-billing.',
+        message: 'Tu sesión no está activa. Inicia sesión nuevamente.',
       })
     }
 

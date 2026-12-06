@@ -49,7 +49,7 @@ test.describe('Vital Oleada 4 E2E', () => {
       .locator('tbody tr', { hasText: 'PAT-0101' })
       .getByRole('link', { name: 'Abrir ficha administrativa' })
       .click()
-    await page.getByRole('link', { name: 'Preparación preliminar (CU-19)' }).click()
+    await page.getByRole('link', { name: 'Preparación preliminar' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101\/triage$/)
 
     await page.locator('#triage-allergies').fill('Solo intolerancia a lactosa declarada')
@@ -57,8 +57,8 @@ test.describe('Vital Oleada 4 E2E', () => {
     await expect(page.getByText('Solo intolerancia a lactosa declarada')).toBeVisible()
     await expect(page.getByText(/Peso N\/D kg/)).toBeVisible()
 
-    // CU-20 y CU-21 en Billing y cortes
-    await clickNavLink(page, 'Billing y cortes')
+    // Cobranza y cortes
+    await clickNavLink(page, 'Cobranza y cortes')
     await expect(page).toHaveURL(/\/admin\/billing$/)
     await expect(page.getByRole('heading', { name: /Cargos, cobros completos y cortes/i })).toBeVisible()
 
@@ -66,11 +66,11 @@ test.describe('Vital Oleada 4 E2E', () => {
     await expect(encDraftCard).toContainText('Atención: FINALIZADA')
     await expect(encDraftCard).toContainText('Nota: BORRADOR')
     await expect(encDraftCard).toContainText('Cargos: ABIERTA')
-    await expect(encDraftCard.getByRole('button', { name: 'Registrar cobro completo (CU-21)' })).toHaveCount(0)
+    await expect(encDraftCard.getByRole('button', { name: 'Registrar cobro completo' })).toHaveCount(0)
 
     await encDraftCard.getByRole('button', { name: 'Confirmar cargos revisados' }).click()
     await expect(encDraftCard).toContainText('Cargos: REVISADA')
-    await encDraftCard.getByRole('button', { name: 'Registrar cobro completo (CU-21)' }).click()
+    await encDraftCard.getByRole('button', { name: 'Registrar cobro completo' }).click()
 
     const payDialog = page.locator('dialog[open]')
     await expect(payDialog).toBeVisible()
@@ -121,7 +121,7 @@ test.describe('Vital Oleada 4 E2E', () => {
     await switchDemoProfile(page, /Enf\. Clara Ramírez/)
     await expect(page).toHaveURL(/\/admin\/patients$/)
 
-    await clickNavLink(page, 'Billing y cortes')
+    await clickNavLink(page, 'Cobranza y cortes')
     await page.getByRole('tab', { name: /Cortes por especialista/i }).click()
     await expect(page.getByText(/Cortes observados con discrepancia reportada/i)).toBeVisible()
     await expect(page.getByText('Revisar folio COB-2026-0001 en terminal')).toBeVisible()
@@ -134,7 +134,7 @@ test.describe('Vital Oleada 4 E2E', () => {
     await expect(reviseDialog).toHaveCount(0)
     await expect(cutRow).toContainText('PREPARADO')
 
-    await page.getByRole('button', { name: 'Preparar nuevo corte (CU-22)' }).click()
+    await page.getByRole('button', { name: 'Preparar nuevo corte' }).click()
     const prepDialog = page.locator('dialog[open]')
     await prepDialog.locator('#cut-specialist').selectOption('acc-norte-salazar')
     await expect(prepDialog).toContainText('COB-2026-0002')
@@ -170,26 +170,26 @@ test.describe('Vital Oleada 4 E2E', () => {
 
     await clickNavLink(page, 'Indicadores BI')
     await expect(page).toHaveURL(/\/platform\/bi$/)
-    await expect(page.getByText('Zona horaria fija: GMT-6 (México)')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Indicadores globales' })).toBeVisible()
 
-    // Periodo vacío muestra 0 como AVAILABLE, distinto de UNAVAILABLE
+    // Periodo vacío muestra 0 como Disponible, distinto de No disponible
     await page.getByRole('button', { name: 'Periodo vacío (probar 0)' }).click()
     const agendaGlobalCard = page.locator('article', { hasText: 'Actividad de citas' })
-    await expect(agendaGlobalCard).toContainText('AVAILABLE')
+    await expect(agendaGlobalCard).toContainText('Disponible')
     await expect(agendaGlobalCard).toContainText('0')
 
     await page.getByLabel('Simular fallo en Agenda').check()
     await expect(agendaGlobalCard).toContainText('No disponible')
     await page.getByLabel('Simular fallo en Agenda').uncheck()
 
-    // Deshabilitar Billing en Clínica Norte para validar NOT_APPLICABLE (CU-16 A2)
+    // Deshabilitar cobranza en Clínica Norte para validar NOT_APPLICABLE
     await clickNavLink(page, 'Clínicas y planes')
     await page
       .locator('tbody tr', { hasText: 'clinica-norte' })
       .getByRole('button', { name: 'Plan y cuotas' })
       .click()
     const planDialog = page.locator('dialog[open]')
-    await planDialog.getByLabel(/Clínica habilitada para Billing de pacientes/i).uncheck()
+    await planDialog.getByLabel(/Clínica habilitada para cobranza a pacientes/i).uncheck()
     await planDialog.getByRole('button', { name: 'Guardar condiciones' }).click()
     await expect(planDialog).toHaveCount(0)
 
@@ -206,15 +206,15 @@ test.describe('Vital Oleada 4 E2E', () => {
 
     await expect(paymentsCard).toContainText('No aplica')
     await expect(cutsCard).toContainText('No aplica')
-    await expect(consultationsCard).toContainText('AVAILABLE')
+    await expect(consultationsCard).toContainText('Disponible')
     await expect(consultationsCard).toContainText('3')
 
     await page.getByLabel('Simular fallo en Clinical').check()
     await expect(consultationsCard).toContainText('No disponible')
 
-    await clickNavLink(page, 'Billing y cortes')
+    await clickNavLink(page, 'Cobranza y cortes')
     await expect(page).toHaveURL(/\/admin\/billing$/)
-    await expect(page.getByText('Clínica sin Billing de pacientes habilitado')).toBeVisible()
+    await expect(page.getByText('Clínica sin cobranza a pacientes habilitada')).toBeVisible()
 
     await expectNoHorizontalOverflow(page)
     expect(errors).toEqual([])

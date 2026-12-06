@@ -62,7 +62,7 @@ export function PatientTriagePage() {
           </div>
           <div>
             <p className="font-mono text-xs font-semibold text-critical-ink">
-              CONTROL CU-10 / CU-19 ({access.allowed ? 'NOT_FOUND' : access.code})
+              ACCESO RESTRINGIDO
             </p>
             <h1 className="mt-1 text-xl font-bold text-ink">
               Sin autorización para preparación preliminar
@@ -173,7 +173,7 @@ export function PatientTriagePage() {
       return
     }
     setAddendumTarget(null)
-    setBanner('Adenda append-only registrada conservando los valores revisados originales (PC-04).')
+    setBanner('Adenda registrada conservando los valores revisados originales.')
   }
 
   return (
@@ -181,13 +181,13 @@ export function PatientTriagePage() {
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-medium text-clinical">
-            CU-19 · ANCLAJE A EXPEDIENTE ({patient.patientCode})
+            PREPARACIÓN PRELIMINAR ({patient.patientCode})
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             Preparación preliminar de {patient.fullName}
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Captura declarada anclada directo al expediente (`recordId`), operable con o sin cita previa (`encounterId = null` hasta iniciar atención en CU-03).
+            Captura de alergias declaradas, antecedentes y signos vitales vinculada directamente al expediente clínico, con o sin cita previa.
           </p>
         </div>
         <Link
@@ -416,14 +416,14 @@ export function PatientTriagePage() {
                         }}
                         className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
                       >
-                        Agregar adenda append-only (PC-04)
+                        Agregar adenda
                       </button>
                     </div>
                   )}
 
                   {prep.addenda.length > 0 ? (
                     <div className="mt-3 space-y-1.5 border-t border-divider pt-2">
-                      <p className="text-xs font-bold text-ink">Adendas trazables (PC-04):</p>
+                      <p className="text-xs font-bold text-ink">Adendas registradas:</p>
                       {prep.addenda.map((add) => (
                         <div key={add.id} className="rounded border border-slate-200 bg-surface p-2 text-xs">
                           <p className="font-mono text-ink-muted">
@@ -444,8 +444,8 @@ export function PatientTriagePage() {
 
       <ModalDialog
         open={Boolean(addendumTarget)}
-        title="Registrar adenda append-only sobre preparación revisada (PC-04)"
-        description="Conserva intactos los valores revisados originales con autoría y fecha GMT-6."
+        title="Registrar adenda sobre preparación revisada"
+        description="Conserva intactos los valores revisados originales con autoría y fecha."
         onClose={() => setAddendumTarget(null)}
       >
         <form onSubmit={handleAddendumSubmit} className="space-y-4 text-sm">

@@ -19,12 +19,12 @@ export function ClinicalWorkspacePage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="font-mono text-xs font-medium text-clinical">CU-10 · CU-13 · CU-14</p>
+        <p className="text-xs font-medium text-clinical">Mi consulta y perfil profesional</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
           Espacio clínico del especialista
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Sesión profesional de {currentUser.fullName} en {currentTenant.name} (ruta aislada de la vista administrativa).
+          Sesión profesional de {currentUser.fullName} en {currentTenant.name}.
         </p>
       </div>
 
@@ -49,7 +49,7 @@ export function ClinicalWorkspacePage() {
               <dd className="font-semibold text-ink">{currentUser.specialty ?? 'General'}</dd>
             </div>
             <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
-              <dt className="text-ink-muted">Cédula / atribución ficticia</dt>
+              <dt className="text-ink-muted">Cédula profesional</dt>
               <dd className="font-mono font-semibold text-ink">
                 {currentUser.professionalAttribution?.licenseCode ?? 'No registrada'}
               </dd>
@@ -61,10 +61,10 @@ export function ClinicalWorkspacePage() {
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-ink-muted">Registro administrativo de pacientes (CU-01)</dt>
+              <dt className="text-ink-muted">Registro administrativo de pacientes</dt>
               <dd className="font-semibold text-ink">
                 {currentUser.permissions.canRegisterPatients
-                  ? 'Autorizado (sin acceso clínico automático)'
+                  ? 'Autorizado'
                   : 'No habilitado'}
               </dd>
             </div>
@@ -72,8 +72,8 @@ export function ClinicalWorkspacePage() {
 
           {!currentUser.permissions.canPrescribe ? (
             <p className="mt-4 rounded-md border border-amber-300 bg-warning-bg p-3 text-xs text-warning-ink">
-              Para emitir recetas (CU-07), AdminClinica debe registrar tu atribución profesional
-              ficticia y activar la facultad en Personal y roles (CU-14).
+              Para emitir recetas médicas, el Administrador de Clínica debe registrar tu acreditación
+              profesional y activar el permiso correspondiente en Personal y roles.
             </p>
           ) : null}
         </div>
@@ -83,7 +83,7 @@ export function ClinicalWorkspacePage() {
             Personal auxiliar vinculado ({linkedAuxiliaries.length})
           </h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Auxiliares que comparten ámbito ordinario sobre tus pacientes vigentes (sin lectura clínica general).
+            Auxiliares que comparten gestión administrativa sobre tus pacientes vigentes (sin acceso a notas clínicas).
           </p>
           {linkedAuxiliaries.length === 0 ? (
             <p className="mt-4 rounded-md border border-divider bg-slate-50 p-3 text-sm text-ink-muted">
@@ -117,17 +117,17 @@ export function ClinicalWorkspacePage() {
 
       <section className="rounded-lg border border-teal-300 bg-teal-50 p-4 text-sm text-teal-950">
         <p>
-          <strong>Espacio Clínico activo (Oleadas 1 a 4 completas):</strong> revisa tus expedientes autorizados en{' '}
+          <strong>Accesos rápidos:</strong> revisa tus expedientes autorizados en{' '}
           <Link to="/clinical/records" className="font-semibold underline">
             Mis expedientes
           </Link>
           , retoma borradores en{' '}
           <Link to="/clinical/open-notes" className="font-semibold underline">
-            Notas abiertas (CU-03)
+            Notas abiertas
           </Link>{' '}
           o revisa y confirma tus ingresos en{' '}
           <Link to="/clinical/my-cuts" className="font-semibold underline">
-            Mis cortes (CU-23 / PC-05)
+            Mis cortes
           </Link>
           .
         </p>

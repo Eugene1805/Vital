@@ -65,7 +65,7 @@ export function canScheduleAppointment(
   if (actor.role !== 'ADMIN_CLINICA' && actor.role !== 'AUXILIAR') {
     return deny(
       'FORBIDDEN_AGENDA_ROLE',
-      'Solo Secretaría / Enfermería o AdminClinica gestionan citas internas (CU-18).',
+      'Solo el personal auxiliar o el Administrador de Clínica gestionan citas internas.',
     )
   }
   if (!patient || !record || patient.tenantId !== tenant.id || record.tenantId !== tenant.id) {
@@ -93,13 +93,13 @@ export function canScheduleAppointment(
     if (!inOrdinary && !isFirstForUnassigned && !grant) {
       return deny(
         'OUT_OF_AGENDA_SCOPE',
-        'No tienes ámbito ordinario ni permiso excepcional vigente (MANAGE_APPOINTMENTS) para agendar a este paciente.',
+        'No tienes ámbito ordinario ni permiso excepcional vigente para gestionar citas de este paciente.',
       )
     }
   }
 
   if (!scheduledStartGmt6.trim() || !reason.trim()) {
-    return deny('INVALID_APPOINTMENT_DATA', 'Fecha/hora (GMT-6) y motivo de la cita son obligatorios.')
+    return deny('INVALID_APPOINTMENT_DATA', 'La fecha, hora y motivo de la cita son obligatorios.')
   }
 
   const startMs = Date.parse(scheduledStartGmt6)
@@ -121,7 +121,7 @@ export function canScheduleAppointment(
   if (conflict) {
     return deny(
       'SCHEDULE_CONFLICT',
-      `Conflicto de horario en GMT-6: el especialista ya tiene una cita (${conflict.status}) en ese bloque.`,
+      `Conflicto de horario: el especialista ya tiene una cita (${conflict.status}) en ese bloque.`,
     )
   }
 
@@ -138,13 +138,12 @@ export function canTransitionAppointmentStatus(
   if (!ALLOWED_APPOINTMENT_TRANSITIONS[currentStatus].includes(nextStatus)) {
     return deny(
       'INVALID_APPOINTMENT_TRANSITION',
-      `No es válido pasar una cita de ${currentStatus} a ${nextStatus} (CU-18 A3).`,
+      `No es válido pasar una cita de ${currentStatus} a ${nextStatus}.`,
     )
   }
   return allow()
 }
 
-/** CU-19: Exclusivo de auxiliar con ámbito ordinario o permiso excepcional PREPARE_PATIENT (una cita no basta). */
 export function canCreatePreparation(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -159,7 +158,7 @@ export function canCreatePreparation(
   if (actor.role !== 'AUXILIAR') {
     return deny(
       'FORBIDDEN_PREPARATION_ROLE',
-      'La captura preliminar declarada corresponde exclusivamente al personal auxiliar (CU-19).',
+      'La preparación preliminar corresponde exclusivamente al personal auxiliar.',
     )
   }
   if (!patient || !record || patient.tenantId !== tenant.id || record.tenantId !== tenant.id) {
@@ -177,13 +176,12 @@ export function canCreatePreparation(
   if (!inOrdinary && !grant) {
     return deny(
       'OUT_OF_PREPARATION_SCOPE',
-      'Una cita por sí sola no habilita preparación clínica; requieres ámbito ordinario o permiso excepcional PREPARE_PATIENT (CU-19 A1).',
+      'Una cita por sí sola no habilita preparación clínica; requieres ámbito ordinario o permiso excepcional vigente para preparar al paciente.',
     )
   }
   return allow()
 }
 
-/** CU-19: Solo editable mientras esté PENDIENTE_REVISION. */
 export function canEditPreparation(
   actor: StaffAccount | null,
   preparation: PreliminaryPreparation | undefined,
@@ -197,13 +195,12 @@ export function canEditPreparation(
   if (preparation.status === 'REVISADA') {
     return deny(
       'PREPARATION_LOCKED_REVISADA',
-      'Esta preparación ya fue revisada en consulta (REVISADA) y está bloqueada para edición libre; utiliza una adenda append-only (PC-04).',
+      'Esta preparación ya fue revisada en consulta (REVISADA) y está bloqueada para edición directa; agrega una adenda.',
     )
   }
   return allow()
 }
 
-/** PC-04: Corrección trazable append-only después de pasar a REVISADA. */
 export function canAppendPreparationAddendum(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -218,11 +215,11 @@ export function canAppendPreparationAddendum(
   if (!preparation || preparation.status !== 'REVISADA') {
     return deny(
       'ADDENDUM_ONLY_FOR_REVISADA',
-      'Las adendas append-only solo aplican sobre preparaciones en estado REVISADA.',
+      'Las adendas solo aplican sobre preparaciones en estado REVISADA.',
     )
   }
   if (!reason.trim() || !detail.trim()) {
-    return deny('ADDENDUM_FIELDS_REQUIRED', 'Motivo y detalle de la adenda son obligatorios (PC-04).')
+    return deny('ADDENDUM_FIELDS_REQUIRED', 'El motivo y detalle de la adenda son obligatorios.')
   }
   if (actor?.role === 'ESPECIALISTA') {
     return evaluateObjectAccess({
@@ -269,13 +266,12 @@ export function canFinalizeEncounter(
   if (!encounter.chiefComplaint.trim() || !encounter.startedAtGmt6.trim() || !endedAtGmt6.trim()) {
     return deny(
       'INVALID_FINALIZE_PAYLOAD',
-      'Falta motivo de inicio o marca temporal explícita de cierre endedAt en GMT-6 (CU-03 A5).',
+      'Falta el motivo de atención o la hora de cierre para finalizar.',
     )
   }
   return allow()
 }
 
-/** CU-03: Borradores editables solo por su autor; cierre explícito. */
 export function canEditOrCloseNote(
   actor: StaffAccount | null,
   encounter: ClinicalEncounter | undefined,
@@ -291,13 +287,13 @@ export function canEditOrCloseNote(
   if (encounter.specialistId !== actor.id) {
     return deny(
       'FORBIDDEN_OTHER_AUTHOR_DRAFT',
-      'No puedes editar ni cerrar la nota de otro especialista (CU-03 A4).',
+      'No puedes editar ni cerrar la nota de otro especialista.',
     )
   }
   if (encounter.noteStatus === 'CERRADA') {
     return deny(
       'NOTE_ALREADY_CLOSED',
-      'La nota está CERRADA y no admite edición libre; registra una adenda append-only (PC-04).',
+      'La nota está CERRADA y no admite edición directa; registra una adenda.',
     )
   }
   if (action === 'CLOSE' && !noteContent.trim()) {
@@ -306,7 +302,6 @@ export function canEditOrCloseNote(
   return allow()
 }
 
-/** PC-04: Adenda append-only sobre nota ya cerrada. */
 export function canAppendClosedNoteAddendum(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -332,12 +327,11 @@ export function canAppendClosedNoteAddendum(
     return deny('NOTE_NOT_CLOSED', 'Solo se agregan adendas sobre notas en estado CERRADA.')
   }
   if (!reason.trim() || !detail.trim()) {
-    return deny('ADDENDUM_FIELDS_REQUIRED', 'Motivo y detalle de la adenda son obligatorios (PC-04).')
+    return deny('ADDENDUM_FIELDS_REQUIRED', 'Motivo y detalle de la adenda son obligatorios.')
   }
   return allow()
 }
 
-/** CU-04: Validación por objeto para carga PDF por especialista o auxiliar autorizado. */
 export function canUploadStudyPdf(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -380,16 +374,16 @@ export function canUploadStudyPdf(
     if (!inOrdinaryWithUpload && !exceptionalUpload) {
       return deny(
         'FORBIDDEN_STUDY_UPLOAD',
-        'El auxiliar requiere permiso específico de carga de estudios en ámbito ordinario o permiso excepcional UPLOAD_STUDY_PDF (CU-04 A3).',
+        'El auxiliar requiere permiso de carga de estudios en ámbito ordinario o permiso excepcional vigente para cargar estudios.',
       )
     }
   } else {
-    return deny('FORBIDDEN_STUDY_ROLE', 'AdminClinica y SuperAdmin no cargan estudios clínicos.')
+    return deny('FORBIDDEN_STUDY_ROLE', 'El personal administrativo no carga estudios clínicos.')
   }
 
   const lower = fileName.trim().toLowerCase()
   if (!lower.endsWith('.pdf') || (mimeType && mimeType !== 'application/pdf')) {
-    return deny('INVALID_PDF_FORMAT', 'Solo se admiten documentos en formato PDF en el MVP (CU-04 A1).')
+    return deny('INVALID_PDF_FORMAT', 'Solo se admiten documentos en formato PDF.')
   }
   if (fileSizeKb <= 0 || fileSizeKb > 10240) {
     return deny('INVALID_PDF_SIZE', 'El archivo PDF debe pesar entre 1 KB y 10 MB.')
@@ -397,7 +391,6 @@ export function canUploadStudyPdf(
   return allow()
 }
 
-/** CU-07 + CU-14: Emisión de receta farmacológica validando atribución profesional registrada y permiso habilitado. */
 export function canIssuePrescription(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -422,7 +415,7 @@ export function canIssuePrescription(
   if (!actor.permissions.canPrescribe || !actor.professionalAttribution) {
     return deny(
       'PRESCRIPTION_PERMISSION_REQUIRED',
-      'No puedes emitir recetas: requieres atribución profesional registrada y permiso habilitado por AdminClinica (CU-07 A1 / CU-14).',
+      'No puedes emitir recetas: requieres atribución profesional registrada y permiso habilitado por el Administrador de Clínica.',
     )
   }
   if (!prescription || prescription.authorAccountId !== actor.id) {
@@ -439,13 +432,12 @@ export function canIssuePrescription(
   if (!hasValidItem) {
     return deny(
       'INVALID_RX_ITEMS',
-      'Incluye al menos un medicamento con dosis, frecuencia y duración completos (CU-07 A2).',
+      'Incluye al menos un medicamento con dosis, frecuencia y duración completos.',
     )
   }
   return allow()
 }
 
-/** CU-07: Anular (y opcionalmente duplicar) receta EMITIDA exige motivo obligatorio. */
 export function canCancelPrescription(
   actor: StaffAccount | null,
   tenant: ClinicTenant | null,
@@ -471,10 +463,10 @@ export function canCancelPrescription(
     return deny('RX_NOT_FOUND', 'Receta no encontrada.')
   }
   if (prescription.status !== 'EMITIDA') {
-    return deny('RX_NOT_ISSUED', 'Solo pueden anularse recetas en estado EMITIDA (CU-07 A4).')
+    return deny('RX_NOT_ISSUED', 'Solo pueden anularse recetas en estado EMITIDA.')
   }
   if (!reason.trim()) {
-    return deny('CANCELLATION_REASON_REQUIRED', 'El motivo de anulación es obligatorio (CU-07 A4).')
+    return deny('CANCELLATION_REASON_REQUIRED', 'El motivo de anulación es obligatorio.')
   }
   return allow()
 }

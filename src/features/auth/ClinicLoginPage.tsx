@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { ClinicIcon, EyeIcon, EyeOffIcon, ShieldIcon } from '../../design-system/Icons.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { defaultRouteForRole } from '../../guards/policy.ts'
@@ -15,7 +16,7 @@ interface DemoCredentialPreset {
 
 const DEMO_CASES: DemoCredentialPreset[] = [
   {
-    label: 'AdminClinica (Clínica Norte)',
+    label: 'Administrador (Clínica Norte)',
     note: 'ACTIVA',
     clinicSlug: 'clinica-norte',
     email: 'admin@norte.vital.demo',
@@ -44,21 +45,21 @@ const DEMO_CASES: DemoCredentialPreset[] = [
   },
   {
     label: 'Prueba negativa: Dr. Vega (cuenta desactivada)',
-    note: 'CU-13 A3',
+    note: 'Cuenta inactiva',
     clinicSlug: 'clinica-norte',
     email: 'dr.vega@norte.vital.demo',
     password: 'Vital2026!',
   },
   {
     label: 'Prueba negativa: Admin en clínica SUSPENDIDA',
-    note: 'CU-13 A3',
+    note: 'Clínica suspendida',
     clinicSlug: 'clinica-valle',
     email: 'admin@valle.vital.demo',
     password: 'Vital2026!',
   },
   {
     label: 'Prueba negativa: Dra. Mendoza Valle usada en Norte',
-    note: 'CU-13 A2',
+    note: 'Otra clínica',
     clinicSlug: 'clinica-norte',
     email: 'dra.mendoza@valle.vital.demo',
     password: 'Vital2026!',
@@ -66,7 +67,7 @@ const DEMO_CASES: DemoCredentialPreset[] = [
 ]
 
 export function ClinicLoginPage() {
-  const { tenants, authMode, identityApiUrl, loginClinic } = useMockStore()
+  const { tenants, loginClinic } = useMockStore()
   const navigate = useNavigate()
 
   const [clinicSlug, setClinicSlug] = useState('clinica-norte')
@@ -146,16 +147,8 @@ export function ClinicLoginPage() {
             </span>
             <div>
               <p className="font-display text-xl font-bold leading-none">Vital</p>
-              <p className="text-xs text-ink-muted">Portal de clínica (CU-13)</p>
+              <p className="text-xs text-ink-muted">Acceso a clínica</p>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded border border-divider bg-surface px-2 py-1 font-mono text-xs text-ink-muted">
-              {authMode === 'identity' ? 'Identity API' : 'Mock local'}
-            </span>
-            <span className="rounded border border-divider bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
-              GMT-6
-            </span>
           </div>
         </div>
 
@@ -173,7 +166,7 @@ export function ClinicLoginPage() {
           <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
             <div>
               <label htmlFor="clinic-slug" className="block text-sm font-semibold text-ink">
-                Identificador de clínica (tenant) <span aria-hidden="true">*</span>
+                Identificador de clínica <span aria-hidden="true">*</span>
               </label>
               <input
                 ref={slugInputRef}
@@ -217,7 +210,7 @@ export function ClinicLoginPage() {
                   </div>
                 ) : normalizedSlug ? (
                   <p className="text-xs text-ink-muted">
-                    Clínica no identificada localmente; el envío validará el contexto en identidad.
+                    Se validará el identificador de clínica al iniciar sesión.
                   </p>
                 ) : null}
               </div>
@@ -313,60 +306,56 @@ export function ClinicLoginPage() {
             </button>
           </form>
 
-          {authMode === 'identity' ? (
-            <p className="mt-3 font-mono text-xs text-ink-muted">
-              Conectado a saas-identity ({identityApiUrl})
-            </p>
-          ) : null}
-
           <div className="mt-5 border-t border-divider pt-4">
             <Link
               to="/platform/login"
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-platform hover:bg-slate-100"
             >
               <ShieldIcon className="h-4 w-4" />
-              <span>Acceso para SuperAdmin de plataforma</span>
+              <span>Acceso para administrador de plataforma</span>
             </Link>
           </div>
         </section>
 
-        <section className="mt-4 rounded-lg border border-divider bg-surface p-4">
-          <button
-            type="button"
-            onClick={() => setShowDemoCases((prev) => !prev)}
-            aria-expanded={showDemoCases}
-            aria-controls="demo-credentials-panel"
-            className="flex min-h-11 w-full items-center justify-between text-left text-sm font-semibold text-ink"
-          >
-            <span>Cuentas ficticias y casos de prueba (CU-13)</span>
-            <span className="font-mono text-xs text-ink-muted">
-              {showDemoCases ? 'Ocultar' : 'Ver lista'}
-            </span>
-          </button>
+        {DEV_TOOLS_ENABLED ? (
+          <section className="mt-4 rounded-lg border border-divider bg-surface p-4">
+            <button
+              type="button"
+              onClick={() => setShowDemoCases((prev) => !prev)}
+              aria-expanded={showDemoCases}
+              aria-controls="demo-credentials-panel"
+              className="flex min-h-11 w-full items-center justify-between text-left text-sm font-semibold text-ink"
+            >
+              <span>Cuentas de prueba</span>
+              <span className="font-mono text-xs text-ink-muted">
+                {showDemoCases ? 'Ocultar' : 'Ver lista'}
+              </span>
+            </button>
 
-          {showDemoCases ? (
-            <div id="demo-credentials-panel" className="mt-3 space-y-2 border-t border-divider pt-3">
-              <p className="text-xs text-ink-muted">
-                Selecciona cualquier perfil para rellenar el formulario y probar tanto accesos válidos como rechazos multitenant.
-              </p>
-              <div className="grid gap-2">
-                {DEMO_CASES.map((preset) => (
-                  <button
-                    key={`${preset.clinicSlug}-${preset.email}`}
-                    type="button"
-                    onClick={() => applyPreset(preset)}
-                    className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-left text-xs hover:bg-slate-100"
-                  >
-                    <span className="font-semibold text-ink">{preset.label}</span>
-                    <span className="font-mono text-ink-muted">
-                      {preset.clinicSlug} ({preset.note})
-                    </span>
-                  </button>
-                ))}
+            {showDemoCases ? (
+              <div id="demo-credentials-panel" className="mt-3 space-y-2 border-t border-divider pt-3">
+                <p className="text-xs text-ink-muted">
+                  Selecciona cualquier perfil para rellenar el formulario de acceso.
+                </p>
+                <div className="grid gap-2">
+                  {DEMO_CASES.map((preset) => (
+                    <button
+                      key={`${preset.clinicSlug}-${preset.email}`}
+                      type="button"
+                      onClick={() => applyPreset(preset)}
+                      className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-left text-xs hover:bg-slate-100"
+                    >
+                      <span className="font-semibold text-ink">{preset.label}</span>
+                      <span className="font-mono text-ink-muted">
+                        {preset.clinicSlug} ({preset.note})
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : null}
-        </section>
+            ) : null}
+          </section>
+        ) : null}
       </main>
     </div>
   )

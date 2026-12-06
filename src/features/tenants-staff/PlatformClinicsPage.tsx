@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateGmt6, formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
@@ -133,7 +134,7 @@ export function PlatformClinicsPage() {
 
     const quotaNumber = Number(newQuota)
     if (!newName.trim() || !newSlug.trim() || !newAdminName.trim() || !newAdminEmail.trim()) {
-      setCreateError('Completa nombre de clínica, slug y datos del administrador inicial.')
+      setCreateError('Completa nombre de clínica, identificador y datos del administrador inicial.')
       createNameRef.current?.focus()
       return
     }
@@ -215,7 +216,7 @@ export function PlatformClinicsPage() {
       return
     }
     if (!editValidUntil) {
-      setPlanError('Selecciona una vigencia válida en GMT-6.')
+      setPlanError('Selecciona una fecha de vigencia válida.')
       return
     }
 
@@ -244,12 +245,12 @@ export function PlatformClinicsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-platform">CU-11 · CU-15 · CU-17</p>
+          <p className="text-xs font-medium text-platform">Administración de plataforma</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Clínicas (tenants) y planes SaaS
+            Clínicas y planes
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Alta con aprovisionamiento de administrador inicial, suspensión sin borrado y gestión de cuotas (GMT-6).
+            Registro de clínicas, administración operativa, cuotas y vigencia del servicio.
           </p>
         </div>
         <button
@@ -300,25 +301,25 @@ export function PlatformClinicsPage() {
         <search>
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="grid gap-3 md:grid-cols-[1fr_13rem_13rem]"
+            className={`grid gap-3 ${DEV_TOOLS_ENABLED ? 'md:grid-cols-[1fr_13rem_13rem]' : 'md:grid-cols-[1fr_13rem]'}`}
           >
             <div>
               <label htmlFor="tenant-search" className="block text-xs font-semibold text-ink">
-                Buscar clínica o slug
+                Buscar clínica
               </label>
               <input
                 id="tenant-search"
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Nombre, slug o correo de administrador"
+                placeholder="Nombre, identificador o correo de administrador"
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
               />
             </div>
 
             <div>
               <label htmlFor="tenant-status-filter" className="block text-xs font-semibold text-ink">
-                Estado del tenant
+                Estado de la clínica
               </label>
               <select
                 id="tenant-status-filter"
@@ -333,21 +334,23 @@ export function PlatformClinicsPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="tenant-view-mode" className="block text-xs font-semibold text-ink">
-                Estado de vista (pruebas)
-              </label>
-              <select
-                id="tenant-view-mode"
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ready">Datos disponibles</option>
-                <option value="loading">Simular carga</option>
-                <option value="error">Simular error de servicio</option>
-              </select>
-            </div>
+            {DEV_TOOLS_ENABLED ? (
+              <div>
+                <label htmlFor="tenant-view-mode" className="block text-xs font-semibold text-ink">
+                  Estado de vista (pruebas)
+                </label>
+                <select
+                  id="tenant-view-mode"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                  className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                >
+                  <option value="ready">Datos disponibles</option>
+                  <option value="loading">Simular carga</option>
+                  <option value="error">Simular error de servicio</option>
+                </select>
+              </div>
+            ) : null}
           </form>
         </search>
       </section>
@@ -355,14 +358,14 @@ export function PlatformClinicsPage() {
       {viewMode === 'loading' ? (
         <StateView
           mode="loading"
-          title="Consultando registro global de clínicas..."
-          message="Obteniendo metadatos de tenants y cuotas desde Platform e Identity (GMT-6)."
+          title="Consultando directorio de clínicas..."
+          message="Cargando información de clínicas y cuotas vigentes."
         />
       ) : viewMode === 'error' ? (
         <StateView
           mode="error"
-          title="No fue posible consultar el servicio de Plataforma"
-          message="Fallo simulado de respuesta al listar clínicas. Ningún dato clínico fue afectado."
+          title="No fue posible consultar las clínicas"
+          message="Ocurrió un problema al obtener el listado. Ningún registro fue afectado."
           onRetry={() => setViewMode('ready')}
         />
       ) : filteredTenants.length === 0 ? (
@@ -392,11 +395,11 @@ export function PlatformClinicsPage() {
         >
           <table className="vital-table">
             <caption id={tableHeadingId} className="sr-only">
-              Listado de clínicas registradas en Plataforma SaaS
+              Listado de clínicas registradas en la plataforma
             </caption>
             <thead>
               <tr>
-                <th scope="col">Clínica y slug</th>
+                <th scope="col">Clínica e identificador</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Admin inicial</th>
                 <th scope="col">Plan, cuota y vigencia</th>
@@ -430,7 +433,7 @@ export function PlatformClinicsPage() {
                         Vigencia: {formatDateGmt6(tenant.plan.validUntilGmt6)}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-muted">
-                        Billing pacientes: {tenant.usesBilling ? 'Habilitado' : 'No aplica'}
+                        Cobranza a pacientes: {tenant.usesBilling ? 'Habilitada' : 'No aplica'}
                       </p>
                     </td>
                     <td data-label="Acciones">
@@ -498,11 +501,11 @@ export function PlatformClinicsPage() {
         </div>
       )}
 
-      {/* Modal CU-11: Alta de clínica + administrador inicial */}
+      {/* Modal: Alta de clínica y administrador inicial */}
       <ModalDialog
         open={modal?.type === 'create'}
-        title="Registrar nueva clínica (CU-11)"
-        description="Crea el tenant y aprovisiona su administrador inicial sin acceso clínico para SuperAdmin."
+        title="Registrar nueva clínica"
+        description="Registra la clínica y habilita a su administrador inicial."
         onClose={() => setModal(null)}
         closeOnBackdrop={false}
       >
@@ -532,7 +535,7 @@ export function PlatformClinicsPage() {
 
             <div>
               <label htmlFor="new-clinic-slug" className="block text-sm font-semibold text-ink">
-                Identificador (slug) <span aria-hidden="true">*</span>
+                Identificador de clínica <span aria-hidden="true">*</span>
               </label>
               <input
                 id="new-clinic-slug"
@@ -551,7 +554,7 @@ export function PlatformClinicsPage() {
 
           <fieldset className="rounded-md border border-divider p-3.5">
             <legend className="px-1 text-xs font-semibold text-ink">
-              Plan SaaS y vigencia (CU-17)
+              Plan y vigencia
             </legend>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
@@ -588,7 +591,7 @@ export function PlatformClinicsPage() {
               </div>
               <div>
                 <label htmlFor="new-plan-valid" className="block text-xs font-semibold text-ink">
-                  Vigencia (GMT-6)
+                  Vigencia
                 </label>
                 <input
                   id="new-plan-valid"
@@ -605,13 +608,13 @@ export function PlatformClinicsPage() {
                 checked={newUsesBilling}
                 onChange={(e) => setNewUsesBilling(e.target.checked)}
               />
-              <span>La clínica utilizará módulo opcional de Billing a pacientes</span>
+              <span>Habilitar módulo de cobranza a pacientes</span>
             </label>
           </fieldset>
 
           <fieldset className="rounded-md border border-divider p-3.5">
             <legend className="px-1 text-xs font-semibold text-ink">
-              Administrador inicial de la clínica (AdminClinica)
+              Administrador inicial de la clínica
             </legend>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -644,24 +647,21 @@ export function PlatformClinicsPage() {
                 />
               </div>
             </div>
-            <p className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-ink-muted">
-              Frontera Platform-Identity: Platform envía únicamente nombre y correo en el RPC
-              idempotente <code className="font-mono">ProvisionInitialClinicAdmin</code>. Identity
-              gestiona credenciales y activación sin exponer contraseñas a Platform.
-            </p>
 
-            <label className="mt-3 flex items-start gap-2.5 rounded-md border border-amber-300 bg-warning-bg p-2.5 text-xs text-warning-ink">
-              <input
-                type="checkbox"
-                checked={simulateIdentityFailure}
-                onChange={(e) => setSimulateIdentityFailure(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                Simular fallo parcial en Identity (CU-11 A3): guarda la clínica en estado
-                PENDIENTE_ADMIN para probar recuperación posterior.
-              </span>
-            </label>
+            {DEV_TOOLS_ENABLED ? (
+              <label className="mt-3 flex items-start gap-2.5 rounded-md border border-amber-300 bg-warning-bg p-2.5 text-xs text-warning-ink">
+                <input
+                  type="checkbox"
+                  checked={simulateIdentityFailure}
+                  onChange={(e) => setSimulateIdentityFailure(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Simular fallo parcial en habilitación inicial: guarda la clínica en estado
+                  PENDIENTE_ADMIN para probar recuperación posterior.
+                </span>
+              </label>
+            ) : null}
           </fieldset>
 
           {createError ? (
@@ -688,11 +688,11 @@ export function PlatformClinicsPage() {
         </form>
       </ModalDialog>
 
-      {/* Modal CU-11 A3: Completar habilitación de administrador inicial */}
+      {/* Modal: Completar habilitación de administrador inicial */}
       <ModalDialog
         open={modal?.type === 'completeAdmin'}
-        title="Completar habilitación de administrador (CU-11 A3)"
-        description="Reintenta el aprovisionamiento en Identity para pasar la clínica de PENDIENTE_ADMIN a ACTIVA."
+        title="Completar habilitación de administrador"
+        description="Reintenta activar la cuenta administradora inicial para habilitar la clínica."
         onClose={() => setModal(null)}
       >
         {modal?.type === 'completeAdmin' ? (
@@ -705,14 +705,10 @@ export function PlatformClinicsPage() {
                 <span className="font-semibold text-ink">{modal.tenant.initialAdminName}</span> (
                 <span className="font-mono">{modal.tenant.initialAdminEmail}</span>)
               </p>
-              <p className="mt-1 font-mono text-xs text-ink-muted">
-                provisioningRequestId: {modal.tenant.provisioningRequestId}
-              </p>
             </div>
             <p className="text-ink-muted">
-              Reintenta <code className="font-mono">ProvisionInitialClinicAdmin</code> con la misma
-              clave idempotente. Identity habilitará la cuenta sin duplicados ni devolver secretos,
-              pasando la clínica a estado <strong>ACTIVA</strong>.
+              Se habilitará la cuenta administradora inicial sin duplicar registros y la clínica pasará a estado{' '}
+              <strong>ACTIVA</strong>.
             </p>
             <div className="flex flex-wrap justify-end gap-3 border-t border-divider pt-4">
               <button
@@ -734,13 +730,13 @@ export function PlatformClinicsPage() {
         ) : null}
       </ModalDialog>
 
-      {/* Modal CU-15: Suspender o reactivar clínica */}
+      {/* Modal: Suspender o reactivar clínica */}
       <ModalDialog
         open={modal?.type === 'toggleStatus'}
         title={
           modal?.type === 'toggleStatus' && modal.targetStatus === 'SUSPENDIDA'
-            ? 'Suspender clínica (CU-15)'
-            : 'Reactivar clínica (CU-15)'
+            ? 'Suspender clínica'
+            : 'Reactivar clínica'
         }
         description="Modifica el estado operativo sin eliminar pacientes, expedientes ni historiales."
         onClose={() => setModal(null)}
@@ -757,8 +753,8 @@ export function PlatformClinicsPage() {
 
             <div className="rounded-md border border-blue-300 bg-info-bg p-3 text-xs text-info-ink">
               {modal.targetStatus === 'SUSPENDIDA'
-                ? 'Las cuentas de esta clínica no podrán iniciar sesión ni operar rutas protegidas mientras esté suspendida. Ningún registro clínico será eliminado.'
-                : 'Al reactivar, las cuentas previamente activas recuperan su operación sujeta a sus permisos individuales (CU-10).'}
+                ? 'Las cuentas de esta clínica no podrán iniciar sesión ni operar mientras permanezca suspendida. Ningún registro clínico será eliminado.'
+                : 'Al reactivar, las cuentas previamente activas recuperan su acceso conforme a sus permisos.'}
             </div>
 
             <div>
@@ -784,7 +780,7 @@ export function PlatformClinicsPage() {
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
                 placeholder={
                   modal.targetStatus === 'SUSPENDIDA'
-                    ? 'Ej. Falta de renovación simulada del plan SaaS.'
+                    ? 'Ej. Suspensión administrativa por vigencia.'
                     : 'Ej. Renovación confirmada y cuenta al corriente.'
                 }
               />
@@ -819,11 +815,11 @@ export function PlatformClinicsPage() {
         ) : null}
       </ModalDialog>
 
-      {/* Modal CU-17: Plan, cuotas y vigencia */}
+      {/* Modal: Plan, cuotas y vigencia */}
       <ModalDialog
         open={modal?.type === 'plan'}
-        title="Gestionar plan, vigencia y cuotas (CU-17)"
-        description="Configuración comercial SaaS de la clínica. Independiente de Billing a pacientes y sin pasarela real."
+        title="Gestionar plan, vigencia y cuotas"
+        description="Configuración de plan, límite de cuentas y cobranza de la clínica."
         onClose={() => setModal(null)}
       >
         {modal?.type === 'plan' ? (
@@ -838,7 +834,7 @@ export function PlatformClinicsPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="edit-plan-code" className="block text-sm font-semibold text-ink">
-                  Plan contratado / simulado
+                  Plan contratado
                 </label>
                 <select
                   id="edit-plan-code"
@@ -868,7 +864,7 @@ export function PlatformClinicsPage() {
 
             <div>
               <label htmlFor="edit-plan-valid" className="block text-sm font-semibold text-ink">
-                Vigencia del plan (GMT-6)
+                Vigencia del plan
               </label>
               <input
                 id="edit-plan-valid"
@@ -886,7 +882,7 @@ export function PlatformClinicsPage() {
                   checked={editUsesBilling}
                   onChange={(e) => setEditUsesBilling(e.target.checked)}
                 />
-                <span>Clínica habilitada para Billing de pacientes (CU-20 a CU-23)</span>
+                <span>Clínica habilitada para cobranza a pacientes</span>
               </label>
               <label className="flex items-center gap-2.5">
                 <input
@@ -894,7 +890,7 @@ export function PlatformClinicsPage() {
                   checked={editSimulatedRenewal}
                   onChange={(e) => setEditSimulatedRenewal(e.target.checked)}
                 />
-                <span>Renovación simulada opcional habilitada (sin cobro SaaS real)</span>
+                <span>Renovación automática administrativa habilitada</span>
               </label>
             </div>
 
@@ -926,7 +922,7 @@ export function PlatformClinicsPage() {
       {/* Modal historial de estados */}
       <ModalDialog
         open={modal?.type === 'history'}
-        title="Bitácora de estados del tenant (GMT-6)"
+        title="Historial de estados de la clínica"
         description={modal?.type === 'history' ? `${modal.tenant.name} (${modal.tenant.slug})` : undefined}
         onClose={() => setModal(null)}
       >

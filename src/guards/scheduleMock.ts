@@ -169,7 +169,7 @@ export function validateAppointmentFitsScheduleMock(
     return {
       allowed: false,
       code: 'INVALID_SCHEDULE_TIME',
-      message: 'Hora de cita inválida en GMT-6.',
+      message: 'Hora de cita inválida.',
     }
   }
   const endMin = startMin + durationMinutes
@@ -177,7 +177,7 @@ export function validateAppointmentFitsScheduleMock(
     return {
       allowed: false,
       code: 'OUTSIDE_WORKING_HOURS',
-      message: 'La cita excede el día en GMT-6.',
+      message: 'La cita excede el horario del día.',
     }
   }
 
@@ -208,7 +208,7 @@ export function validateAppointmentFitsScheduleMock(
     return {
       allowed: false,
       code: 'OUTSIDE_WORKING_HOURS',
-      message: `La cita (${startTimeStr}-${endTimeStr} GMT-6) queda fuera del horario habilitado (${label}).`,
+      message: `La cita (${startTimeStr}-${endTimeStr}) queda fuera del horario habilitado (${label}).`,
     }
   }
 

@@ -14,7 +14,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/schedules', label: 'Horarios' },
           { to: '/admin/exceptional-access', label: 'Accesos excepcionales' },
           { to: '/admin/staff', label: 'Personal y roles' },
-          { to: '/admin/billing', label: 'Billing y cortes' },
+          { to: '/admin/billing', label: 'Cobranza y cortes' },
           { to: '/admin/bi', label: 'Indicadores BI' },
           { to: '/admin/plan', label: 'Plan y vigencia' },
         ]
@@ -22,7 +22,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/patients', label: 'Pacientes' },
           { to: '/admin/appointments', label: 'Agenda' },
           { to: '/admin/exceptional-access', label: 'Acceso excepcional' },
-          { to: '/admin/billing', label: 'Billing y cortes' },
+          { to: '/admin/billing', label: 'Cobranza y cortes' },
           { to: '/admin/workspace', label: 'Mi ámbito' },
         ]
 
@@ -36,7 +36,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
       subtitle={
         currentTenant
           ? `${currentTenant.name} (${currentTenant.slug})`
-          : 'Administración del tenant'
+          : 'Administración de clínica'
       }
       navItems={navItems}
     >

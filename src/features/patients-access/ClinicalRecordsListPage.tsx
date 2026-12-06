@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
+import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
@@ -46,7 +47,7 @@ export function ClinicalRecordsListPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-clinical">CU-08 · CU-10</p>
+          <p className="text-xs font-medium text-clinical">Espacio clínico</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             Expedientes con vínculo clínico vigente
           </h1>
@@ -68,7 +69,7 @@ export function ClinicalRecordsListPage() {
         <search>
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="grid gap-3 md:grid-cols-[1fr_13rem]"
+            className={DEV_TOOLS_ENABLED ? 'grid gap-3 md:grid-cols-[1fr_13rem]' : 'grid gap-3'}
           >
             <div>
               <label htmlFor="clinical-record-search" className="block text-xs font-semibold text-ink">
@@ -84,21 +85,23 @@ export function ClinicalRecordsListPage() {
               />
             </div>
 
-            <div>
-              <label htmlFor="clinical-view-mode" className="block text-xs font-semibold text-ink">
-                Estado de vista
-              </label>
-              <select
-                id="clinical-view-mode"
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ready">Datos disponibles</option>
-                <option value="loading">Simular carga</option>
-                <option value="error">Simular error</option>
-              </select>
-            </div>
+            {DEV_TOOLS_ENABLED ? (
+              <div>
+                <label htmlFor="clinical-view-mode" className="block text-xs font-semibold text-ink">
+                  Estado de vista
+                </label>
+                <select
+                  id="clinical-view-mode"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                  className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                >
+                  <option value="ready">Datos disponibles</option>
+                  <option value="loading">Simular carga</option>
+                  <option value="error">Simular error</option>
+                </select>
+              </div>
+            ) : null}
           </form>
         </search>
       </section>
@@ -107,13 +110,13 @@ export function ClinicalRecordsListPage() {
         <StateView
           mode="loading"
           title="Consultando expedientes autorizados..."
-          message="Verificando vínculos vigentes de especialista vía CU-10."
+          message="Verificando tus permisos de acceso vigentes."
         />
       ) : viewMode === 'error' ? (
         <StateView
           mode="error"
           title="Error al consultar el Espacio Clínico"
-          message="Fallo simulado del servicio clínico."
+          message="No fue posible cargar el listado de expedientes en este momento."
           onRetry={() => setViewMode('ready')}
         />
       ) : filtered.length === 0 ? (

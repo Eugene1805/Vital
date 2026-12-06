@@ -416,7 +416,7 @@ export function createAgendaClient(baseUrl: string) {
         parseAgendaProblemDetails(
           response.status,
           payload,
-          `Error en saas-agenda (${response.status}).`,
+          `No fue posible completar la solicitud de agenda (${response.status}).`,
         ),
       )
     }
@@ -434,7 +434,7 @@ export function createAgendaClient(baseUrl: string) {
       throw new AgendaApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'No existe sesión JWT activa para consultar saas-agenda.',
+        message: 'Tu sesión no está activa. Inicia sesión nuevamente.',
       })
     }
 

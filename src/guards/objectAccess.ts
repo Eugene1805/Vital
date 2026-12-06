@@ -14,10 +14,10 @@ import type {
 export const EXCEPTIONAL_OPERATION_LABELS: Record<ExceptionalOperation, string> = {
   VIEW_ADMIN_SUMMARY: 'Consultar resumen administrativo del paciente',
   UPDATE_ADMIN_DATA: 'Actualizar datos administrativos (contacto)',
-  PREPARE_PATIENT: 'Registrar preparación preliminar (CU-19)',
-  UPLOAD_STUDY_PDF: 'Cargar estudios PDF autorizados (CU-04)',
-  MANAGE_APPOINTMENTS: 'Gestionar citas en agenda (CU-18)',
-  MANAGE_BILLING: 'Registrar cargos/cobros (CU-20/21)',
+  PREPARE_PATIENT: 'Registrar preparación preliminar',
+  UPLOAD_STUDY_PDF: 'Cargar estudios PDF autorizados',
+  MANAGE_APPOINTMENTS: 'Gestionar citas en agenda',
+  MANAGE_BILLING: 'Registrar cargos y cobros',
 }
 
 export type ObjectOperation =
@@ -142,7 +142,7 @@ export function evaluateObjectAccess({
   if (actor.role === 'SUPER_ADMIN') {
     return deny(
       'FORBIDDEN_PLATFORM_TENANT_DATA',
-      'SuperAdmin no accede a pacientes ni expedientes clínicos por aislamiento multitenant (CU-10 / CU-11).',
+      'El Administrador de Plataforma no accede a pacientes ni expedientes clínicos.',
     )
   }
   if (!tenant || tenant.status !== 'ACTIVA' || actor.tenantId !== tenant.id) {
@@ -155,7 +155,7 @@ export function evaluateObjectAccess({
     }
     return deny(
       'FORBIDDEN_PATIENT_CREATE',
-      'Tu cuenta no tiene autorización para registrar pacientes en esta clínica (CU-01).',
+      'Tu cuenta no tiene autorización para registrar pacientes en esta clínica.',
     )
   }
 
@@ -167,13 +167,13 @@ export function evaluateObjectAccess({
     if (actor.role !== 'ESPECIALISTA') {
       return deny(
         'FORBIDDEN_CLINICAL_ROLE',
-        'El Espacio Clínico del Expediente es exclusivo para especialistas autorizados (CU-10).',
+        'El Espacio Clínico del Expediente es exclusivo para especialistas autorizados.',
       )
     }
     if (!hasClinicalLink(actor, record)) {
       return deny(
         'NO_CLINICAL_LINK',
-        'No tienes vínculo clínico vigente (responsable principal o tratante) sobre este expediente. Haber registrado al paciente no otorga acceso clínico (CU-01 A6 / CU-10).',
+        'No tienes vínculo clínico vigente (responsable principal o tratante) sobre este expediente. Haber registrado al paciente no otorga acceso clínico.',
       )
     }
     return allow()
@@ -183,13 +183,13 @@ export function evaluateObjectAccess({
     if (actor.role !== 'ADMIN_CLINICA') {
       return deny(
         'FORBIDDEN_REASSIGN_PRIMARY',
-        'Exclusivamente AdminClinica puede reasignar al responsable principal vigente (CU-24).',
+        'Exclusivamente el Administrador de Clínica puede reasignar al responsable principal vigente.',
       )
     }
     if (!record.primarySpecialistId) {
       return deny(
         'NO_PRIMARY_YET',
-        'El expediente está pendiente de asignación; utiliza la asignación inicial de CU-02 en lugar de CU-24.',
+        'El expediente está pendiente de asignación; primero debes asignarle un responsable principal.',
       )
     }
     return allow()
@@ -199,7 +199,7 @@ export function evaluateObjectAccess({
     if (actor.role !== 'ADMIN_CLINICA') {
       return deny(
         'FORBIDDEN_MANAGE_TREATING',
-        'Solo AdminClinica puede vincular o desvincular especialistas tratantes adicionales (PC-02).',
+        'Solo el Administrador de Clínica puede vincular o desvincular especialistas tratantes adicionales.',
       )
     }
     return allow()
@@ -209,7 +209,7 @@ export function evaluateObjectAccess({
     if (record.primarySpecialistId !== null) {
       return deny(
         'ALREADY_HAS_PRIMARY',
-        'El expediente ya cuenta con responsable principal vigente; cualquier cambio corresponde a CU-24 (solo AdminClinica).',
+        'El expediente ya cuenta con responsable principal vigente; cualquier cambio debe realizarlo el Administrador de Clínica.',
       )
     }
     if (
@@ -220,7 +220,7 @@ export function evaluateObjectAccess({
     }
     return deny(
       'FORBIDDEN_INITIAL_ASSIGN',
-      'No cuentas con habilitación administrativa para establecer al responsable principal inicial (CU-02).',
+      'No cuentas con habilitación administrativa para establecer al responsable principal inicial.',
     )
   }
 
@@ -231,7 +231,7 @@ export function evaluateObjectAccess({
         ? allow()
         : deny(
             'OUT_OF_CLINICAL_SCOPE',
-            'Solo puedes consultar expedientes donde seas responsable principal o tratante vigente (CU-10).',
+            'Solo puedes consultar expedientes donde seas responsable principal o tratante vigente.',
           )
     }
     if (isInAuxiliaryOrdinaryScope(actor, record)) return allow()
@@ -243,7 +243,7 @@ export function evaluateObjectAccess({
 
     return deny(
       'OUT_OF_AUXILIARY_SCOPE',
-      'Este paciente está fuera de tu ámbito ordinario y no tienes un permiso excepcional vigente (CU-10).',
+      'Este paciente está fuera de tu ámbito ordinario y no tienes un permiso excepcional vigente.',
     )
   }
 
@@ -379,7 +379,6 @@ export function canCreateExceptionalRequest(
   return allow()
 }
 
-/** Proceso excepcional sin ID (PC-01): AdminClinica aprueba (igual o menor alcance/vigencia) o rechaza. */
 export function canResolveExceptionalRequest(
   actor: StaffAccount | null,
   grant: ExceptionalAccessGrant | undefined,
@@ -388,7 +387,7 @@ export function canResolveExceptionalRequest(
   approvedMonths: number,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA') {
-    return deny('FORBIDDEN_RESOLVER', 'Exclusivamente AdminClinica puede resolver solicitudes excepcionales.')
+    return deny('FORBIDDEN_RESOLVER', 'Exclusivamente el Administrador de Clínica puede resolver solicitudes excepcionales.')
   }
   if (!grant || grant.tenantId !== actor.tenantId) {
     return deny('REQUEST_NOT_FOUND', 'Solicitud no encontrada dentro de esta clínica.')
@@ -423,7 +422,7 @@ export function canRevokeExceptionalGrant(
   nowIsoGmt6: string,
 ): PolicyDecision {
   if (!actor || !actor.active || actor.role !== 'ADMIN_CLINICA') {
-    return deny('FORBIDDEN_REVOKE', 'Solo AdminClinica puede revocar permisos excepcionales.')
+    return deny('FORBIDDEN_REVOKE', 'Solo el Administrador de Clínica puede revocar permisos excepcionales.')
   }
   if (!grant || grant.tenantId !== actor.tenantId) {
     return deny('GRANT_NOT_FOUND', 'Permiso no encontrado dentro de esta clínica.')

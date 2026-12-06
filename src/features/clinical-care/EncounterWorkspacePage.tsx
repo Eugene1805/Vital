@@ -182,14 +182,14 @@ function EncounterWorkspaceInner({
           error:
             err instanceof PrescriptionApiError
               ? err.problem.message
-              : `No fue posible consultar saas-prescription en ${prescriptionApiUrl}.`,
+              : 'No fue posible consultar las recetas en este momento.',
         })
       })
 
     return () => {
       cancelled = true
     }
-  }, [existingEncounter, liveRxKey, prescriptionApiUrl, prescriptionClient, record])
+  }, [existingEncounter, liveRxKey, prescriptionClient, record])
 
   if (!currentUser || !currentTenant) return null
 
@@ -202,7 +202,7 @@ function EncounterWorkspaceInner({
           </div>
           <div>
             <p className="font-mono text-xs font-semibold text-critical-ink">
-              CONTROL TRANSVERSAL CU-10 ({access.allowed ? 'NOT_FOUND' : access.code})
+              ACCESO RESTRINGIDO
             </p>
             <h1 className="mt-1 text-xl font-bold text-ink">Acceso denegado a la atención clínica</h1>
             <p className="mt-2 text-sm text-ink-muted">
@@ -228,7 +228,7 @@ function EncounterWorkspaceInner({
   ) {
     return (
       <div className="mx-auto max-w-2xl rounded-lg border border-red-300 bg-surface p-6">
-        <h1 className="text-xl font-bold text-ink">Borrador privado de otro especialista (CU-03 A4)</h1>
+        <h1 className="text-xl font-bold text-ink">Borrador privado de otro especialista</h1>
         <p className="mt-2 text-sm text-ink-muted">
           Una nota en estado BORRADOR solo es visible para su autor hasta su cierre explícito.
         </p>
@@ -292,7 +292,7 @@ function EncounterWorkspaceInner({
       res.allowed
         ? {
             tone: 'positive',
-            text: 'Borrador guardado (CU-03). Guardar no cierra la nota ni finaliza la atención.',
+            text: 'Borrador guardado. Guardar no cierra la nota ni finaliza la atención.',
           }
         : { tone: 'critical', text: res.message },
     )
@@ -305,7 +305,7 @@ function EncounterWorkspaceInner({
       res.allowed
         ? {
             tone: 'positive',
-            text: 'Atención finalizada en GMT-6 (CU-03). La nota puede permanecer en borrador o cerrarse aparte.',
+            text: 'Atención finalizada correctamente. La nota puede permanecer en borrador o cerrarse aparte.',
           }
         : { tone: 'critical', text: res.message },
     )
@@ -337,7 +337,7 @@ function EncounterWorkspaceInner({
     setAddendumDetail('')
     setBanner({
       tone: 'positive',
-      text: 'Adenda append-only agregada a la nota cerrada conservando el texto original (PC-04).',
+      text: 'Adenda agregada a la nota cerrada conservando el texto original.',
     })
   }
 
@@ -352,7 +352,7 @@ function EncounterWorkspaceInner({
     setIndText('')
     setBanner({
       tone: 'positive',
-      text: 'Indicación clínica registrada (separada de receta farmacológica CU-07).',
+      text: 'Indicación clínica registrada (independiente de receta farmacológica).',
     })
   }
 
@@ -418,7 +418,7 @@ function EncounterWorkspaceInner({
           setRxRefreshKey((k) => k + 1)
           setBanner({
             tone: 'positive',
-            text: 'Borrador de receta actualizado en saas-prescription.',
+            text: 'Borrador de receta actualizado.',
           })
         } else {
           const created = await prescriptionClient.createDraft({
@@ -432,14 +432,14 @@ function EncounterWorkspaceInner({
           setRxRefreshKey((k) => k + 1)
           setBanner({
             tone: 'positive',
-            text: 'Borrador de receta creado en saas-prescription (BORRADOR).',
+            text: 'Borrador de receta creado (BORRADOR).',
           })
         }
       } catch (err) {
         setRxError(
           err instanceof PrescriptionApiError
             ? err.problem.message
-            : 'No fue posible guardar el borrador de receta en saas-prescription.',
+            : 'No fue posible guardar el borrador de receta.',
         )
       } finally {
         setRxSubmitting(false)
@@ -496,13 +496,13 @@ function EncounterWorkspaceInner({
         setRxRefreshKey((k) => k + 1)
         setBanner({
           tone: 'positive',
-          text: 'Receta EMITIDA en GMT-6 en saas-prescription. Ya no permite edición ordinaria.',
+          text: 'Receta EMITIDA correctamente. Ya no permite edición ordinaria.',
         })
       } catch (err) {
         setRxError(
           err instanceof PrescriptionApiError
             ? err.problem.message
-            : 'No fue posible emitir la receta en saas-prescription.',
+            : 'No fue posible emitir la receta.',
         )
       } finally {
         setRxSubmitting(false)
@@ -520,7 +520,7 @@ function EncounterWorkspaceInner({
     clearRxEditor()
     setBanner({
       tone: 'positive',
-      text: 'Receta EMITIDA en GMT-6. Ya no permite edición ordinaria.',
+      text: 'Receta EMITIDA correctamente. Ya no permite edición ordinaria.',
     })
   }
 
@@ -530,7 +530,7 @@ function EncounterWorkspaceInner({
 
     if (canUseLiveRx && isPrescriptionUuid(cancelTargetRx.id)) {
       if (!cancelReason.trim()) {
-        setCancelError('El motivo de anulación es obligatorio (CU-07).')
+        setCancelError('El motivo de anulación es obligatorio.')
         return
       }
       setCancelSubmitting(true)
@@ -548,7 +548,7 @@ function EncounterWorkspaceInner({
           setRxRefreshKey((k) => k + 1)
           setBanner({
             tone: 'positive',
-            text: 'Receta original ANULADA con motivo y duplicada como nuevo BORRADOR editable en saas-prescription (CU-07).',
+            text: 'Receta original ANULADA con motivo y duplicada como nuevo BORRADOR editable.',
           })
         } else {
           await prescriptionClient.cancelPrescription(cancelTargetRx.id, cancelReason)
@@ -557,14 +557,14 @@ function EncounterWorkspaceInner({
           setRxRefreshKey((k) => k + 1)
           setBanner({
             tone: 'positive',
-            text: 'Receta original marcada como ANULADA en saas-prescription.',
+            text: 'Receta original marcada como ANULADA.',
           })
         }
       } catch (err) {
         setCancelError(
           err instanceof PrescriptionApiError
             ? err.problem.message
-            : 'No fue posible anular la receta en saas-prescription.',
+            : 'No fue posible anular la receta.',
         )
       } finally {
         setCancelSubmitting(false)
@@ -594,7 +594,7 @@ function EncounterWorkspaceInner({
       setRxError(null)
       setBanner({
         tone: 'positive',
-        text: 'Receta original ANULADA con motivo y duplicada como nuevo BORRADOR editable (CU-07).',
+        text: 'Receta original ANULADA con motivo y duplicada como nuevo BORRADOR editable.',
       })
     } else {
       setBanner({ tone: 'positive', text: 'Receta original marcada como ANULADA.' })
@@ -662,7 +662,7 @@ function EncounterWorkspaceInner({
           onSubmit={handleStartEncounter}
           className="mx-auto max-w-2xl space-y-4 rounded-lg border border-divider bg-surface p-6 text-sm"
         >
-          <h2 className="text-lg font-bold text-ink">Contexto de inicio (CU-03)</h2>
+          <h2 className="text-lg font-bold text-ink">Contexto de inicio</h2>
           <p className="text-ink-muted">
             Puedes asociar una cita existente o iniciar la atención <strong>sin cita previa</strong>.
           </p>
@@ -714,7 +714,7 @@ function EncounterWorkspaceInner({
             {/* Nota de evolución y estado de atención */}
             <section className="space-y-4 rounded-lg border border-divider bg-surface p-5 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-ink">Nota de evolución (CU-03)</h2>
+                <h2 className="text-lg font-bold text-ink">Nota de evolución</h2>
                 <span className="font-mono text-xs text-ink-muted">
                   Inicio: {formatDateTimeGmt6(existingEncounter.startedAtGmt6)}
                 </span>
@@ -788,10 +788,10 @@ function EncounterWorkspaceInner({
                     {existingEncounter.noteClosedAtGmt6
                       ? formatDateTimeGmt6(existingEncounter.noteClosedAtGmt6)
                       : ''}
-                    . Solo admite adendas append-only (PC-04).
+                    . Solo admite adendas complementarias.
                   </p>
                   <form onSubmit={handleAddNoteAddendum} className="space-y-2 rounded-md border border-divider bg-slate-50 p-3.5">
-                    <p className="text-xs font-bold text-ink">Agregar adenda a nota cerrada (PC-04)</p>
+                    <p className="text-xs font-bold text-ink">Agregar adenda a nota cerrada</p>
                     <input
                       type="text"
                       value={addendumReason}
@@ -833,11 +833,11 @@ function EncounterWorkspaceInner({
               ) : null}
             </section>
 
-            {/* Indicaciones y solicitudes de estudio (CU-06) */}
+            {/* Indicaciones y solicitudes de estudio */}
             <section className="space-y-4 rounded-lg border border-divider bg-surface p-5 text-sm">
               <div>
                 <h2 className="text-lg font-bold text-ink">
-                  Indicaciones y solicitud de estudios (CU-06)
+                  Indicaciones y solicitud de estudios
                 </h2>
                 <p className="text-xs text-ink-muted">
                   Las solicitudes de estudio se documentan aquí como indicaciones clínicas (no son recetas farmacológicas ni órdenes formales).
@@ -899,17 +899,10 @@ function EncounterWorkspaceInner({
               ) : null}
             </section>
 
-            {/* Receta farmacológica formal (CU-07) */}
+            {/* Receta farmacológica formal */}
             <section className="space-y-4 rounded-lg border border-divider bg-surface p-5 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-bold text-ink">Receta farmacológica (CU-07)</h2>
-                  {isLive ? (
-                    <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-900">
-                      Conectado a saas-prescription ({prescriptionApiUrl})
-                    </span>
-                  ) : null}
-                </div>
+                <h2 className="text-lg font-bold text-ink">Receta farmacológica</h2>
                 <StatusBadge
                   tone={
                     currentUser.permissions.canPrescribe && currentUser.professionalAttribution
@@ -920,19 +913,19 @@ function EncounterWorkspaceInner({
                   label={
                     currentUser.permissions.canPrescribe && currentUser.professionalAttribution
                       ? `Habilitado (${currentUser.professionalAttribution.licenseCode})`
-                      : 'Sin permiso de emisión (CU-14)'
+                      : 'Sin permiso de emisión'
                   }
                 />
               </div>
 
               {isLive && !canUseLiveRx ? (
                 <p className="rounded-md border border-amber-300 bg-warning-bg px-3 py-2 text-xs text-warning-ink">
-                  Esta atención local temporal no tiene UUID clínico asignado en saas-prescription. Para probar persistencia real en PostgreSQL usa una atención sembrada (por ejemplo enc-0101-1, enc-0101-2 o enc-0102-1).
+                  Las recetas electrónicas estarán disponibles una vez registrada la atención en el expediente.
                 </p>
               ) : null}
               {canUseLiveRx && liveRxLoading ? (
                 <p className="rounded-md border border-divider bg-slate-50 px-3 py-2 text-xs text-ink-muted">
-                  Consultando recetas de la atención en saas-prescription...
+                  Consultando recetas de la atención...
                 </p>
               ) : null}
               {canUseLiveRx && activeLiveRx?.error ? (
@@ -1111,11 +1104,11 @@ function EncounterWorkspaceInner({
             </section>
           </div>
 
-          {/* Panel lateral: Preparaciones preliminares CU-19 */}
+          {/* Panel lateral: Preparaciones preliminares */}
           <aside className="space-y-4">
             <section className="rounded-lg border border-divider bg-surface p-4 text-sm">
               <h2 className="text-base font-bold text-ink">
-                Preparación preliminar pendiente (CU-19)
+                Preparación preliminar pendiente
               </h2>
               <p className="mt-1 text-xs text-ink-muted">
                 Al incorporarla a la atención cambia automáticamente a REVISADA y queda bloqueada para edición libre.
@@ -1187,7 +1180,7 @@ function EncounterWorkspaceInner({
       {/* Modal confirmar cierre explícito de nota */}
       <ModalDialog
         open={confirmCloseOpen}
-        title="Confirmar cierre explícito de nota (CU-03)"
+        title="Confirmar cierre explícito de nota"
         description="Una vez cerrada, otros especialistas autorizados podrán consultarla y no permitirá edición libre."
         onClose={() => setConfirmCloseOpen(false)}
       >
@@ -1214,10 +1207,10 @@ function EncounterWorkspaceInner({
         </div>
       </ModalDialog>
 
-      {/* Modal Vista previa HTML imprimible (CU-07) */}
+      {/* Modal Vista previa imprimible */}
       <ModalDialog
         open={Boolean(previewRx)}
-        title="Plantilla HTML de receta farmacológica (CU-07)"
+        title="Vista previa de receta farmacológica"
         description={previewRx ? `Folio ${previewRx.folio}` : undefined}
         onClose={() => setPreviewRx(null)}
       >
@@ -1285,10 +1278,10 @@ function EncounterWorkspaceInner({
         ) : null}
       </ModalDialog>
 
-      {/* Modal Anular / Anular y duplicar como nuevo borrador (CU-07) */}
+      {/* Modal Anular / Anular y duplicar como nuevo borrador */}
       <ModalDialog
         open={Boolean(cancelTargetRx)}
-        title="Anular receta emitida (CU-07)"
+        title="Anular receta emitida"
         description={cancelTargetRx ? `Folio ${cancelTargetRx.folio}` : undefined}
         onClose={() => setCancelTargetRx(null)}
       >

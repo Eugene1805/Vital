@@ -756,7 +756,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         return toPolicyFailure(
           err,
-          `No fue posible conectar con saas-identity en ${identityApiUrl}. Verifica que el contenedor esté activo.`,
+          'No fue posible conectar con el servicio de autenticación. Verifica tu conexión o intenta más tarde.',
         )
       }
     }
@@ -806,7 +806,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         return toPolicyFailure(
           err,
-          `No fue posible conectar con saas-identity en ${identityApiUrl}. Verifica que el contenedor esté activo.`,
+          'No fue posible conectar con el servicio de autenticación. Verifica tu conexión o intenta más tarde.',
         )
       }
     }
@@ -858,7 +858,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'MOCK_MODE',
-        message: 'El cambio de contraseña real solo aplica en modo Identity API.',
+        message: 'El cambio de contraseña requiere iniciar sesión con una cuenta activa.',
       }
     }
 
@@ -870,7 +870,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       }
       return { allowed: true }
     } catch (err) {
-      return toPolicyFailure(err, 'No fue posible actualizar la contraseña en Identity.')
+      return toPolicyFailure(err, 'No fue posible actualizar la contraseña.')
     }
   }
 
@@ -924,7 +924,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'DUPLICATE_EMAIL',
-        message: 'El correo del administrador inicial ya está en uso en el prototipo.',
+        message: 'El correo del administrador inicial ya está registrado en el sistema.',
       }
     }
 
@@ -1174,7 +1174,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     }
 
     if (!currentUser || !currentTenant) {
-      return { allowed: false, code: 'UNAUTHORIZED', message: 'Requiere sesión de AdminClinica.' }
+      return { allowed: false, code: 'UNAUTHORIZED', message: 'Requiere sesión de Administrador de Clínica.' }
     }
     const activeCount = snapshot.accounts.filter(
       (a) => a.tenantId === currentTenant.id && a.active,
@@ -1443,7 +1443,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         return {
           allowed: false,
           code: 'FORBIDDEN_INITIAL_ASSIGN',
-          message: 'Tu cuenta puede registrar al paciente, pero no asignar responsable principal inicial (CU-02).',
+          message: 'Tu cuenta puede registrar al paciente, pero no asignar responsable principal inicial.',
         }
       }
       const spec = snapshot.accounts.find((a) => a.id === input.primarySpecialistId)
@@ -1494,7 +1494,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
               nextSpecialistId: chosenPrimaryId,
               actorName: currentUser.fullName,
               occurredAtGmt6: nowIso,
-              note: 'Asignación principal inicial durante alta conjunta CU-01/CU-02.',
+              note: 'Asignación principal inicial durante el registro de paciente y expediente.',
             },
           ]
         : [],
@@ -1598,7 +1598,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
                   nextSpecialistId: spec.id,
                   actorName: currentUser.fullName,
                   occurredAtGmt6: nowIso,
-                  note: 'Asignación inicial posterior de responsable principal (CU-02).',
+                  note: 'Asignación inicial posterior de responsable principal.',
                 },
                 ...r.assignmentHistory,
               ],
@@ -1632,7 +1632,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'SAME_SPECIALIST',
-        message: 'El nuevo responsable principal debe ser distinto al vigente (CU-24 A2).',
+        message: 'El nuevo responsable principal debe ser distinto al vigente.',
       }
     }
     const spec = snapshot.accounts.find((a) => a.id === nextSpecialistId)
@@ -1662,7 +1662,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
                   occurredAtGmt6: nowIso,
                   note:
                     note.trim() ||
-                    'Reasignación administrativa de responsable principal (CU-24 candidato).',
+                    'Reasignación administrativa de responsable principal.',
                 },
                 ...r.assignmentHistory,
               ],
@@ -1726,7 +1726,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
                   nextSpecialistId: spec.id,
                   actorName: currentUser.fullName,
                   occurredAtGmt6: nowIso,
-                  note: 'Vinculación de especialista tratante adicional (CU-02 / PC-02).',
+                  note: 'Vinculación de especialista tratante adicional.',
                 },
                 ...r.assignmentHistory,
               ],
@@ -1775,7 +1775,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
                   nextSpecialistId: null,
                   actorName: currentUser.fullName,
                   occurredAtGmt6: nowIso,
-                  note: 'Desvinculación de especialista tratante adicional sin borrar autoría (CU-02 / PC-02).',
+                  note: 'Desvinculación de especialista tratante adicional conservando la autoría histórica.',
                 },
                 ...r.assignmentHistory,
               ],
@@ -2042,7 +2042,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'FORBIDDEN_SCHEDULE_ROLE',
-        message: 'Solo AdminClinica edita el horario general de la clínica.',
+        message: 'Solo el Administrador de Clínica edita el horario general de la clínica.',
       }
     }
     const validation = validateWeeklySlotsMock(slots)
@@ -2102,7 +2102,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'FORBIDDEN_SCHEDULE_SCOPE',
-        message: 'Solo AdminClinica o el propio especialista editan este horario.',
+        message: 'Solo el Administrador de Clínica o el propio especialista editan este horario.',
       }
     }
 
@@ -2164,7 +2164,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'FORBIDDEN_SCHEDULE_SCOPE',
-        message: 'Solo AdminClinica o el propio especialista registran excepciones.',
+        message: 'Solo el Administrador de Clínica o el propio especialista registran excepciones.',
       }
     }
     if (!input.reason.trim()) {
@@ -2179,7 +2179,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'PAST_SCHEDULE_NOT_ALLOWED',
-        message: 'No se permiten excepciones en fechas pasadas (GMT-6).',
+        message: 'No se permiten excepciones en fechas pasadas.',
       }
     }
     if (!input.isUnavailable) {
@@ -2263,7 +2263,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'FORBIDDEN_SCHEDULE_SCOPE',
-        message: 'Solo AdminClinica o el propio especialista eliminan excepciones.',
+        message: 'Solo el Administrador de Clínica o el propio especialista eliminan excepciones.',
       }
     }
     const target = snapshot.scheduleExceptions.find(
@@ -2451,7 +2451,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return {
         allowed: false,
         code: 'CHIEF_COMPLAINT_REQUIRED',
-        message: 'Ingresa el motivo o contexto de inicio de la atención (CU-03).',
+        message: 'Ingresa el motivo o contexto de inicio de la atención.',
       }
     }
 
@@ -2828,7 +2828,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       uploadedByName: currentUser.fullName,
       uploadedByRole: currentUser.role,
       uploadedAtGmt6: nowIso,
-      previewNote: input.previewNote.trim() || 'Documento PDF cargado en prototipo.',
+      previewNote: input.previewNote.trim() || 'Documento PDF adjunto al expediente.',
     }
     setSnapshot((prev) => ({ ...prev, studies: [doc, ...prev.studies] }))
     return { allowed: true }
