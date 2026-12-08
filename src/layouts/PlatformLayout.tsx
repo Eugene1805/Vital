@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChartBarIcon, ClinicIcon, ShieldIcon } from '../design-system/Icons.tsx'
+import { ChartBarIcon, ClinicIcon, FileTextIcon, ShieldIcon } from '../design-system/Icons.tsx'
 import { AppShell } from './AppShell.tsx'
 
 export function PlatformLayout({ children }: { children: ReactNode }) {
@@ -12,6 +12,7 @@ export function PlatformLayout({ children }: { children: ReactNode }) {
       navItems={[
         { to: '/platform/clinics', label: 'Clínicas y planes', icon: <ClinicIcon className="h-4 w-4" /> },
         { to: '/platform/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
+        { to: '/platform/audit', label: 'Bitácora', icon: <FileTextIcon className="h-4 w-4" /> },
       ]}
     >
       {children}

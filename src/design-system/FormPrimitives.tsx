@@ -1,10 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AlertTriangleIcon, CheckCircleIcon, CloseIcon, XCircleIcon } from './Icons.tsx'
 import { ModalDialog } from './ModalDialog.tsx'
 
 export const BTN_PRIMARY =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-clinical-hover disabled:opacity-60'
+
+export const BTN_PLATFORM =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-platform px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-platform-hover disabled:opacity-60'
 
 export const BTN_SECONDARY =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-slate-500 bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-slate-100 disabled:opacity-60'
@@ -25,6 +29,7 @@ interface PageHeaderProps {
   eyebrow?: string
   breadcrumbs?: Array<{ label: string; to?: string }>
   icon?: ReactNode
+  accent?: 'clinical' | 'platform'
   title: string
   description?: string
   meta?: ReactNode
@@ -37,12 +42,14 @@ export function PageHeader({
   eyebrow,
   breadcrumbs,
   icon,
+  accent = 'clinical',
   title,
   description,
   meta,
   stats,
   actions,
 }: PageHeaderProps) {
+  const isPlatform = accent === 'platform'
   return (
     <div className="space-y-5 border-b border-divider pb-7">
       {breadcrumbs && breadcrumbs.length > 0 ? (
@@ -67,13 +74,21 @@ export function PageHeader({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-start gap-3.5">
           {icon ? (
-            <span className="mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-clinical">
+            <span
+              className={`mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${
+                isPlatform
+                  ? 'border-blue-200 bg-blue-50 text-platform'
+                  : 'border-teal-200 bg-teal-50 text-clinical'
+              }`}
+            >
               {icon}
             </span>
           ) : null}
           <div className="min-w-0">
             {eyebrow && !breadcrumbs?.length ? (
-              <p className="text-xs font-medium text-clinical">{eyebrow}</p>
+              <p className={`text-xs font-medium ${isPlatform ? 'text-platform' : 'text-clinical'}`}>
+                {eyebrow}
+              </p>
             ) : null}
             <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{title}</h1>
             {description ? <p className="mt-1 text-sm text-ink-muted">{description}</p> : null}
@@ -263,7 +278,7 @@ interface ConfirmDialogProps {
   summary?: ReactNode
   confirmLabel: string
   cancelLabel?: string
-  tone?: 'primary' | 'danger'
+  tone?: 'primary' | 'platform' | 'danger'
   busy?: boolean
   noteLabel?: string
   notePlaceholder?: string
@@ -321,7 +336,13 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={() => void onConfirm(note)}
-            className={tone === 'danger' ? BTN_DANGER : BTN_PRIMARY}
+            className={
+              tone === 'danger'
+                ? BTN_DANGER
+                : tone === 'platform'
+                  ? BTN_PLATFORM
+                  : BTN_PRIMARY
+            }
           >
             {busy ? 'Procesando...' : confirmLabel}
           </button>
@@ -341,14 +362,16 @@ export function HeaderStatCard({
   icon: ReactNode
   label: string
   value: ReactNode
-  tone?: 'teal' | 'amber' | 'blue'
+  tone?: 'teal' | 'amber' | 'blue' | 'platform'
 }) {
   const iconTone =
     tone === 'amber'
       ? 'bg-amber-50 text-amber-800 border-amber-200'
-      : tone === 'blue'
-        ? 'bg-blue-50 text-blue-800 border-blue-200'
-        : 'bg-teal-50 text-clinical border-teal-200'
+      : tone === 'platform'
+        ? 'bg-blue-50 text-platform border-blue-200'
+        : tone === 'blue'
+          ? 'bg-blue-50 text-blue-800 border-blue-200'
+          : 'bg-teal-50 text-clinical border-teal-200'
 
   return (
     <div className="flex min-w-[14rem] flex-1 items-center gap-4 rounded-xl border border-divider bg-surface px-5 py-4 shadow-xs sm:flex-none">
@@ -437,5 +460,98 @@ export function PaginationBar({
         </div>
       ) : null}
     </nav>
+  )
+}
+
+/** Menú de acciones en tabla renderizado en portal para evitar recortes en tablas cortas o con scroll. */
+export function TableActionMenu({
+  label,
+  triggerLabel = 'Más acciones',
+  children,
+}: {
+  label: string
+  triggerLabel?: string
+  children: (close: () => void) => ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number }>({ right: 12 })
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (
+        target &&
+        !triggerRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    const handleViewportChange = () => setOpen(false)
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('scroll', handleViewportChange, true)
+    window.addEventListener('resize', handleViewportChange)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('scroll', handleViewportChange, true)
+      window.removeEventListener('resize', handleViewportChange)
+    }
+  }, [open])
+
+  const handleToggle = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (rect) {
+      const right = Math.max(12, window.innerWidth - rect.right)
+      const spaceBelow = window.innerHeight - rect.bottom
+      if (spaceBelow < 240 && rect.top > 240) {
+        setPos({ bottom: window.innerHeight - rect.top + 6, right })
+      } else {
+        setPos({ top: rect.bottom + 6, right })
+      }
+    }
+    setOpen(true)
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={triggerLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={handleToggle}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-500 bg-surface text-base font-bold text-ink transition-colors hover:bg-slate-100"
+      >
+        ⋮
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={label}
+              style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, right: pos.right }}
+              className="z-[60] w-56 rounded-xl border border-divider bg-surface py-1.5 text-left text-xs text-ink shadow-xl"
+            >
+              {children(() => setOpen(false))}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   )
 }

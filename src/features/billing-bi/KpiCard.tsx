@@ -19,11 +19,13 @@ export function KpiCard<TData>({
   renderData,
 }: KpiCardProps<TData>) {
   return (
-    <article className="flex flex-col justify-between rounded-lg border border-divider bg-surface p-5 shadow-sm">
+    <article className="flex flex-col justify-between rounded-xl border border-divider bg-surface p-6 shadow-xs">
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-divider pb-3">
           <div>
-            <p className="font-mono text-xs font-semibold text-ink-muted">{sourceLabel}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              {sourceLabel}
+            </p>
             <h2 className="mt-0.5 text-base font-bold text-ink">{title}</h2>
           </div>
           {envelope.status === 'AVAILABLE' ? (

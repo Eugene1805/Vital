@@ -1,5 +1,25 @@
 import { useEffect, useState } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
+import {
+  BTN_SECONDARY,
+  INPUT_CLASS,
+  PageHeader,
+  SectionCard,
+} from '../../design-system/FormPrimitives.tsx'
+import {
+  CalendarIcon,
+  ChartBarIcon,
+  ClinicIcon,
+  FileTextIcon,
+  UsersIcon,
+} from '../../design-system/Icons.tsx'
+import {
+  BiDonutChart,
+  BiHeadlineCard,
+  BiHorizontalBarList,
+  BiRadialGauge,
+  BiVerticalBarChart,
+} from './BiCharts.tsx'
 import { nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
@@ -12,6 +32,7 @@ import type {
 import { evaluatePlatformKpis } from '../../guards/billingBi.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { BiApiError, createBiClient } from '../../services/biClient.ts'
+import { createIdentityClient } from '../../services/identityClient.ts'
 import { integratedProfile } from '../../services/integratedProfile.ts'
 import { KpiCard } from './KpiCard.tsx'
 
@@ -131,6 +152,16 @@ async function fetchLivePlatformBiState(params: {
   }
 }
 
+interface GovernanceTenantSummary {
+  id: string
+  operationalState: string
+  mayAuthenticate: boolean
+  usesBilling: boolean | null
+  initialProvisioning?: { status: string }
+}
+
+const platformTenantsApi = createIdentityClient('')
+
 export function PlatformBiPage() {
   const {
     currentUser,
@@ -148,6 +179,7 @@ export function PlatformBiPage() {
   const [faultAgenda, setFaultAgenda] = useState(false)
   const [faultDocument, setFaultDocument] = useState(false)
   const [liveBiState, setLiveBiState] = useState<LivePlatformBiState | null>(null)
+  const [liveTenants, setLiveTenants] = useState<GovernanceTenantSummary[] | null>(null)
 
   const isLive = authMode === 'identity' && currentUser?.role === 'SUPER_ADMIN'
   const validPeriod = Boolean(periodStart && periodEnd && periodStart <= periodEnd)
@@ -178,6 +210,36 @@ export function PlatformBiPage() {
     }
   }, [biClient, faultAgenda, faultDocument, faultIdentity, liveKey, periodEnd, periodStart])
 
+  useEffect(() => {
+    if (!isLive) return
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const allItems: GovernanceTenantSummary[] = []
+        let currentPage = 1
+        let totalPages = 1
+        do {
+          const res = await platformTenantsApi.requestWithAutoRefresh<{
+            items: GovernanceTenantSummary[]
+            totalPages: number
+          }>(`/v1/tenants?page=${currentPage}&pageSize=50`, {
+            signal: controller.signal,
+          })
+          if (controller.signal.aborted) return
+          allItems.push(...res.items)
+          totalPages = Math.max(1, res.totalPages)
+          currentPage += 1
+        } while (currentPage <= totalPages)
+        if (!controller.signal.aborted) {
+          setLiveTenants(allItems)
+        }
+      } catch {
+        // Conserva estado sin bloquear el tablero
+      }
+    })()
+    return () => controller.abort()
+  }, [isLive])
+
   const mockKpis = evaluatePlatformKpis({
     tenants,
     accounts,
@@ -198,117 +260,257 @@ export function PlatformBiPage() {
     ? (activeLive ?? unavailablePlatformState(liveKey, 'Consultando indicadores globales...'))
     : mockKpis
 
+  const governanceTenants: GovernanceTenantSummary[] = isLive
+    ? (liveTenants ?? [])
+    : tenants.map((t) => ({
+        id: t.id,
+        operationalState: t.status,
+        mayAuthenticate: t.status === 'ACTIVA',
+        usesBilling: t.usesBilling ?? null,
+        initialProvisioning: { status: t.status === 'ACTIVA' ? 'COMPLETED' : 'PENDING' },
+      }))
+
+  const governanceReady = !isLive || liveTenants !== null
+  const evaluatedAtNow = nowGmt6Iso()
+
+  const billingAdoptionEnvelope: KpiEnvelope<PlatformKpiKey, { enabled: number; disabled: number; unconfigured: number; total: number }> = governanceReady
+    ? {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'AVAILABLE',
+        data: {
+          enabled: governanceTenants.filter((t) => t.usesBilling === true).length,
+          disabled: governanceTenants.filter((t) => t.usesBilling === false).length,
+          unconfigured: governanceTenants.filter((t) => t.usesBilling === null).length,
+          total: governanceTenants.length,
+        },
+        evaluatedAtGmt6: evaluatedAtNow,
+      }
+    : {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'UNAVAILABLE',
+        data: null,
+        evaluatedAtGmt6: evaluatedAtNow,
+        reason: 'Consultando adopción de cobranza...',
+      }
+
+  const provisioningEnvelope: KpiEnvelope<PlatformKpiKey, { completed: number; pending: number; failed: number; total: number }> = governanceReady
+    ? {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'AVAILABLE',
+        data: {
+          completed: governanceTenants.filter((t) => t.initialProvisioning?.status === 'COMPLETED').length,
+          pending: governanceTenants.filter(
+            (t) => t.initialProvisioning?.status && t.initialProvisioning.status !== 'COMPLETED' && !t.initialProvisioning.status.includes('FAILED'),
+          ).length,
+          failed: governanceTenants.filter((t) => t.initialProvisioning?.status?.includes('FAILED')).length,
+          total: governanceTenants.length,
+        },
+        evaluatedAtGmt6: evaluatedAtNow,
+      }
+    : {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'UNAVAILABLE',
+        data: null,
+        evaluatedAtGmt6: evaluatedAtNow,
+        reason: 'Consultando estado de aprovisionamiento...',
+      }
+
+  const accessEnvelope: KpiEnvelope<PlatformKpiKey, { enabled: number; blocked: number; total: number }> = governanceReady
+    ? {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'AVAILABLE',
+        data: {
+          enabled: governanceTenants.filter((t) => t.mayAuthenticate).length,
+          blocked: governanceTenants.filter((t) => !t.mayAuthenticate).length,
+          total: governanceTenants.length,
+        },
+        evaluatedAtGmt6: evaluatedAtNow,
+      }
+    : {
+        kpiKey: 'CLINICS_BY_STATUS',
+        status: 'UNAVAILABLE',
+        data: null,
+        evaluatedAtGmt6: evaluatedAtNow,
+        reason: 'Consultando acceso operativo...',
+      }
+
   return (
     <div className="space-y-6">
-      <div className="border-b border-divider pb-5">
-        <p className="text-xs font-medium text-clinical">Resumen ejecutivo</p>
-        <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Indicadores de la plataforma
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Cifras consolidadas de clínicas, ocupación de planes, agenda y documentos sin datos clínicos individuales.
-        </p>
+      <PageHeader
+        breadcrumbs={[{ label: 'Plataforma' }, { label: 'Indicadores' }]}
+        icon={<ChartBarIcon className="h-5 w-5" />}
+        accent="platform"
+        title="Indicadores de la plataforma"
+        description="Cifras consolidadas de clínicas, ocupación de planes, agenda y documentos sin datos clínicos individuales."
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <BiHeadlineCard
+          accent="platform"
+          label="Total de clínicas"
+          value={kpis.clinicsByStatus.status === 'AVAILABLE' && kpis.clinicsByStatus.data ? kpis.clinicsByStatus.data.total : governanceTenants.length}
+          subtitle={
+            kpis.clinicsByStatus.status === 'AVAILABLE' && kpis.clinicsByStatus.data
+              ? `${kpis.clinicsByStatus.data.activa} activas · ${kpis.clinicsByStatus.data.pendienteAdmin} pendientes`
+              : 'Padrón de plataforma'
+          }
+          icon={<ClinicIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          accent="platform"
+          label="Ocupación de planes"
+          value={
+            kpis.planOccupancy.status === 'AVAILABLE' && kpis.planOccupancy.data
+              ? `${kpis.planOccupancy.data.occupancyPercent}%`
+              : '—'
+          }
+          subtitle={
+            kpis.planOccupancy.status === 'AVAILABLE' && kpis.planOccupancy.data
+              ? `${kpis.planOccupancy.data.activeAccounts} / ${kpis.planOccupancy.data.totalQuota} cupos`
+              : 'Capacidad contratada'
+          }
+          percent={
+            kpis.planOccupancy.status === 'AVAILABLE' && kpis.planOccupancy.data
+              ? kpis.planOccupancy.data.occupancyPercent
+              : undefined
+          }
+          icon={<UsersIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          accent="platform"
+          label="Citas en periodo"
+          value={
+            kpis.appointmentActivity.status === 'AVAILABLE' && kpis.appointmentActivity.data
+              ? kpis.appointmentActivity.data.total
+              : '—'
+          }
+          subtitle={
+            kpis.appointmentActivity.status === 'AVAILABLE' && kpis.appointmentActivity.data
+              ? `${kpis.appointmentActivity.data.byStatus.COMPLETADA} completadas`
+              : 'Agenda global'
+          }
+          icon={<CalendarIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          accent="platform"
+          label="Consumo documental"
+          value={
+            kpis.documentConsumption.status === 'AVAILABLE' && kpis.documentConsumption.data
+              ? `${kpis.documentConsumption.data.totalDocuments} PDF`
+              : '—'
+          }
+          subtitle={
+            kpis.documentConsumption.status === 'AVAILABLE' && kpis.documentConsumption.data
+              ? `${kpis.documentConsumption.data.totalSizeKb} KB almacenados`
+              : 'Estudios clínicos'
+          }
+          icon={<FileTextIcon className="h-5 w-5" />}
+        />
       </div>
 
-      <section className="space-y-4 rounded-lg border border-divider bg-surface p-4 text-sm">
-        <div className="flex flex-wrap items-end gap-4">
-          <div>
-            <label htmlFor="platform-bi-start" className="block text-xs font-semibold text-ink">
-              Desde
-            </label>
-            <input
-              id="platform-bi-start"
-              type="date"
-              value={periodStart}
-              onChange={(e) => setPeriodStart(e.target.value)}
-              className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="platform-bi-end" className="block text-xs font-semibold text-ink">
-              Hasta
-            </label>
-            <input
-              id="platform-bi-end"
-              type="date"
-              value={periodEnd}
-              onChange={(e) => setPeriodEnd(e.target.value)}
-              className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
-            />
-          </div>
-          {DEV_TOOLS_ENABLED ? (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriodStart('2026-11-01')
-                  setPeriodEnd('2026-11-30')
-                }}
-                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-              >
-                Noviembre 2026
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriodStart('2025-01-01')
-                  setPeriodEnd('2025-01-31')
-                }}
-                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-              >
-                Periodo vacío (probar 0)
-              </button>
+      <SectionCard title="Periodo de consulta">
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label htmlFor="platform-bi-start" className="block text-xs font-semibold text-ink">
+                Desde
+              </label>
+              <input
+                id="platform-bi-start"
+                type="date"
+                value={periodStart}
+                onChange={(e) => setPeriodStart(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
             </div>
+            <div>
+              <label htmlFor="platform-bi-end" className="block text-xs font-semibold text-ink">
+                Hasta
+              </label>
+              <input
+                id="platform-bi-end"
+                type="date"
+                value={periodEnd}
+                onChange={(e) => setPeriodEnd(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            {DEV_TOOLS_ENABLED ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodStart('2026-11-01')
+                    setPeriodEnd('2026-11-30')
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Noviembre 2026
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodStart('2025-01-01')
+                    setPeriodEnd('2025-01-31')
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Periodo vacío (probar 0)
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {DEV_TOOLS_ENABLED ? (
+            <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
+              <legend className="sr-only">Simulación de indisponibilidad de fuentes BI</legend>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultIdentity}
+                  onChange={(e) => setFaultIdentity(e.target.checked)}
+                />
+                <span>Simular fallo en Identity</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultAgenda}
+                  onChange={(e) => setFaultAgenda(e.target.checked)}
+                />
+                <span>Simular fallo en Agenda</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultDocument}
+                  onChange={(e) => setFaultDocument(e.target.checked)}
+                />
+                <span>Simular fallo en Document</span>
+              </label>
+            </fieldset>
           ) : null}
         </div>
-
-        {DEV_TOOLS_ENABLED ? (
-          <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
-            <legend className="sr-only">Simulación de indisponibilidad de fuentes BI</legend>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultIdentity}
-                onChange={(e) => setFaultIdentity(e.target.checked)}
-              />
-              <span>Simular fallo en Identity</span>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultAgenda}
-                onChange={(e) => setFaultAgenda(e.target.checked)}
-              />
-              <span>Simular fallo en Agenda</span>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultDocument}
-                onChange={(e) => setFaultDocument(e.target.checked)}
-              />
-              <span>Simular fallo en Document</span>
-            </label>
-          </fieldset>
-        ) : null}
-      </section>
+      </SectionCard>
 
       {integratedProfile && !validPeriod ? <p role="alert">Selecciona un periodo válido en GMT-6.</p> :
         integratedProfile && !activeLive ? <p role="status">Consultando indicadores globales…</p> :
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <KpiCard
           title="Clínicas por estado"
           sourceLabel="Plataforma"
           envelope={kpis.clinicsByStatus}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">{data.total}</p>
-              <div className="grid grid-cols-3 gap-2 font-mono text-xs text-ink-muted">
-                <p>ACTIVA: {data.activa}</p>
-                <p>PENDIENTE: {data.pendienteAdmin}</p>
-                <p>SUSPENDIDA: {data.suspendida}</p>
-              </div>
-            </div>
+            <BiDonutChart
+              ariaLabel="Distribución de clínicas por estado operativo"
+              centerValue={data.total}
+              centerLabel="Clínicas"
+              segments={[
+                { label: 'Activas', value: data.activa, color: '#0f766e' },
+                { label: 'Pendientes', value: data.pendienteAdmin, color: '#d97706' },
+                { label: 'Suspendidas', value: data.suspendida, color: '#dc2626' },
+              ]}
+            />
           )}
         />
 
@@ -317,14 +519,20 @@ export function PlatformBiPage() {
           sourceLabel="Plataforma y personal"
           envelope={kpis.planOccupancy}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">
-                {data.occupancyPercent}%
-              </p>
-              <p className="font-mono text-xs text-ink-muted">
-                {data.activeAccounts} cuentas activas / {data.totalQuota} cupos globales
-              </p>
-            </div>
+            <BiRadialGauge
+              ariaLabel="Porcentaje de ocupación de planes"
+              percent={data.occupancyPercent}
+              color="#1e3a8a"
+              centerLabel="Ocupación"
+              details={[
+                { label: 'Cuentas activas', value: data.activeAccounts },
+                { label: 'Cupos contratados', value: data.totalQuota },
+                {
+                  label: 'Cupos disponibles',
+                  value: Math.max(0, data.totalQuota - data.activeAccounts),
+                },
+              ]}
+            />
           )}
         />
 
@@ -333,12 +541,18 @@ export function PlatformBiPage() {
           sourceLabel="Agenda"
           envelope={kpis.appointmentActivity}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">{data.total}</p>
-              <p className="font-mono text-xs text-ink-muted">
-                PROGRAMADA: {data.byStatus.PROGRAMADA} · CONFIRMADA: {data.byStatus.CONFIRMADA} · COMPLETADA: {data.byStatus.COMPLETADA} · CANCELADA: {data.byStatus.CANCELADA}
-              </p>
-            </div>
+            <BiVerticalBarChart
+              ariaLabel="Actividad de citas por estado en plataforma"
+              defaultColor="#1e3a8a"
+              bars={[
+                { label: 'Prog.', value: data.byStatus.PROGRAMADA, color: '#3b82f6' },
+                { label: 'Conf.', value: data.byStatus.CONFIRMADA, color: '#1e3a8a' },
+                { label: 'Curso', value: data.byStatus.EN_CURSO, color: '#0284c7' },
+                { label: 'Compl.', value: data.byStatus.COMPLETADA, color: '#0f766e' },
+                { label: 'Canc.', value: data.byStatus.CANCELADA, color: '#dc2626' },
+                { label: 'Inasist.', value: data.byStatus.NO_ASISTIO, color: '#d97706' },
+              ]}
+            />
           )}
         />
 
@@ -347,14 +561,113 @@ export function PlatformBiPage() {
           sourceLabel="Documentos"
           envelope={kpis.documentConsumption}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">
-                {data.totalDocuments} PDF
-              </p>
-              <p className="font-mono text-xs text-ink-muted">
-                Volumen agregado en periodo: {data.totalSizeKb} KB
-              </p>
+            <div className="space-y-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-mono text-3xl font-bold text-ink tabular-nums">
+                  {data.totalDocuments} PDF
+                </p>
+                <p className="font-mono text-xs font-semibold text-ink-muted">
+                  {data.totalSizeKb} KB totales
+                </p>
+              </div>
+              <BiHorizontalBarList
+                defaultColor="#1e3a8a"
+                items={[
+                  {
+                    label: 'Estudios PDF cargados en periodo',
+                    value: data.totalDocuments,
+                    formattedValue: `${data.totalDocuments} archivos`,
+                    color: '#1e3a8a',
+                  },
+                  {
+                    label: 'Tamaño promedio por estudio',
+                    value: data.totalDocuments > 0 ? Math.round(data.totalSizeKb / data.totalDocuments) : 0,
+                    formattedValue:
+                      data.totalDocuments > 0
+                        ? `${Math.round(data.totalSizeKb / data.totalDocuments)} KB`
+                        : '0 KB',
+                    color: '#0284c7',
+                  },
+                ]}
+              />
             </div>
+          )}
+        />
+
+        <KpiCard
+          title="Tasa de asistencia y cancelación"
+          sourceLabel="Agenda (derivado)"
+          envelope={kpis.appointmentActivity}
+          renderData={(data) => {
+            const total = data.total
+            const active =
+              data.byStatus.PROGRAMADA + data.byStatus.CONFIRMADA + data.byStatus.EN_CURSO
+            const pct = total > 0 ? `${((data.byStatus.COMPLETADA / total) * 100).toFixed(0)}%` : '0%'
+            return (
+              <BiDonutChart
+                ariaLabel="Tasa de asistencia y cancelación de citas"
+                centerValue={pct}
+                centerLabel="Asistencia"
+                segments={[
+                  { label: 'Completadas', value: data.byStatus.COMPLETADA, color: '#0f766e' },
+                  { label: 'Programadas / Curso', value: active, color: '#3b82f6' },
+                  { label: 'Canceladas', value: data.byStatus.CANCELADA, color: '#dc2626' },
+                  { label: 'Inasistencias', value: data.byStatus.NO_ASISTIO, color: '#d97706' },
+                ]}
+              />
+            )
+          }}
+        />
+
+        <KpiCard
+          title="Adopción del módulo de cobranza"
+          sourceLabel="Plataforma"
+          envelope={billingAdoptionEnvelope}
+          renderData={(data) => (
+            <BiDonutChart
+              ariaLabel="Adopción del módulo de cobranza"
+              centerValue={`${data.enabled}/${data.total}`}
+              centerLabel="Habilitadas"
+              segments={[
+                { label: 'Habilitada', value: data.enabled, color: '#1e3a8a' },
+                { label: 'Deshabilitada', value: data.disabled, color: '#64748b' },
+                { label: 'Sin configurar', value: data.unconfigured, color: '#cbd5e1' },
+              ]}
+            />
+          )}
+        />
+
+        <KpiCard
+          title="Estado de aprovisionamiento"
+          sourceLabel="Plataforma"
+          envelope={provisioningEnvelope}
+          renderData={(data) => (
+            <BiVerticalBarChart
+              ariaLabel="Estado de aprovisionamiento de clínicas"
+              defaultColor="#1e3a8a"
+              bars={[
+                { label: 'Completa', value: data.completed, color: '#0f766e' },
+                { label: 'Pendiente', value: data.pending, color: '#d97706' },
+                { label: 'Con error', value: data.failed, color: '#dc2626' },
+              ]}
+            />
+          )}
+        />
+
+        <KpiCard
+          title="Acceso operativo de clínicas"
+          sourceLabel="Plataforma"
+          envelope={accessEnvelope}
+          renderData={(data) => (
+            <BiDonutChart
+              ariaLabel="Acceso operativo de clínicas"
+              centerValue={data.enabled}
+              centerLabel="Habilitadas"
+              segments={[
+                { label: 'Acceso habilitado', value: data.enabled, color: '#1e3a8a' },
+                { label: 'Acceso bloqueado', value: data.blocked, color: '#dc2626' },
+              ]}
+            />
           )}
         />
       </div>}

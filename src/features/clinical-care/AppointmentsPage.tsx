@@ -8,6 +8,7 @@ import {
   BTN_SECONDARY,
   ConfirmDialog,
   INPUT_CLASS,
+  TableActionMenu,
 } from '../../design-system/FormPrimitives.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
@@ -916,8 +917,8 @@ export function AppointmentsPage() {
                 <th scope="col">Horario</th>
                 <th scope="col">Paciente y expediente</th>
                 <th scope="col">Especialista y motivo</th>
-                <th scope="col">Estado cita</th>
-                <th scope="col">Gestión</th>
+                <th scope="col" className="text-center">Estado cita</th>
+                <th scope="col" className="text-center">Gestión</th>
               </tr>
             </thead>
             <tbody>
@@ -952,83 +953,169 @@ export function AppointmentsPage() {
                       <p className="font-semibold text-ink">{apt.specialistName}</p>
                       <p className="mt-0.5 text-xs text-ink-muted">{apt.reason}</p>
                     </td>
-                    <td data-label="Estado cita">
+                    <td data-label="Estado cita" className="text-center">
                       <StatusBadge
                         tone={aptStatusTone(apt.status)}
                         label={APPOINTMENT_STATUS_LABELS[apt.status]}
                       />
                     </td>
                     <td data-label="Gestión">
-                      <div className="flex flex-wrap gap-2">
-                        {canManageRow
-                          ? apt.allowedNextStatuses.map((next) => (
-                              <button
-                                key={next}
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => {
-                                  if (next === 'CANCELADA' || next === 'NO_ASISTIO') {
-                                    setConfirmTransition({ apt, nextStatus: next })
-                                  } else {
-                                    void handleTransition(apt, next)
-                                  }
-                                }}
-                                className={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60 ${
-                                  next === 'CANCELADA'
-                                    ? 'border-red-300 bg-critical-bg text-critical-ink hover:bg-red-100'
-                                    : 'border-slate-300 bg-surface text-ink hover:bg-slate-100'
-                                }`}
-                              >
-                                {APPOINTMENT_ACTION_LABELS[next]}
-                              </button>
-                            ))
-                          : null}
-                        {canReprogram ? (
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => openReschedule(apt)}
-                            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100 disabled:opacity-60"
-                          >
-                            Reprogramar
-                          </button>
-                        ) : null}
-                        {isLive ? (
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenDetail(apt.id)}
-                            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-slate-50"
-                          >
-                            Historial
-                          </button>
-                        ) : null}
-                        {apt.linkPatientId && currentUser.role !== 'ESPECIALISTA' ? (
-                          <Link
-                            to={`/admin/patients/${apt.linkPatientId}`}
-                            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-clinical hover:bg-slate-50"
-                          >
-                            Ficha
-                          </Link>
-                        ) : null}
-                        {apt.clinicalRecordId && currentUser.role === 'ESPECIALISTA' ? (
-                          <>
-                            <Link
-                              to={`/clinical/records/${apt.clinicalRecordId}`}
-                              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-slate-50"
+                      {canManageRow ? (
+                        (() => {
+                          const primaryNext: AppointmentStatus | null =
+                            apt.status === 'PROGRAMADA' && apt.allowedNextStatuses.includes('CONFIRMADA')
+                              ? 'CONFIRMADA'
+                              : apt.status === 'CONFIRMADA' && apt.allowedNextStatuses.includes('EN_CURSO')
+                                ? 'EN_CURSO'
+                                : apt.status === 'EN_CURSO' && apt.allowedNextStatuses.includes('COMPLETADA')
+                                  ? 'COMPLETADA'
+                                  : null
+                          const otherNext = apt.allowedNextStatuses.filter((s) => s !== primaryNext)
+                          const nonDestructiveNext = otherNext.filter((s) => s !== 'CANCELADA')
+                          const canCancel = otherNext.includes('CANCELADA')
+
+                          return (
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              {primaryNext ? (
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => void handleTransition(apt, primaryNext)}
+                                  className="inline-flex min-h-10 items-center rounded-md bg-clinical px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-clinical-hover disabled:opacity-60"
+                                >
+                                  {APPOINTMENT_ACTION_LABELS[primaryNext]}
+                                </button>
+                              ) : isLive ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleOpenDetail(apt.id)}
+                                  className={BTN_SECONDARY + ' !min-h-10 !px-3.5 !py-2 text-xs'}
+                                >
+                                  Ver historial
+                                </button>
+                              ) : null}
+
+                              <TableActionMenu label="Acciones de cita">
+                                {(close) => (
+                                  <>
+                                    {canReprogram ? (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={submitting}
+                                        onClick={() => {
+                                          close()
+                                          openReschedule(apt)
+                                        }}
+                                        className="flex w-full items-center px-3.5 py-2.5 font-medium text-ink hover:bg-slate-50"
+                                      >
+                                        Reprogramar horario
+                                      </button>
+                                    ) : null}
+                                    {nonDestructiveNext.map((next) => (
+                                      <button
+                                        key={next}
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={submitting}
+                                        onClick={() => {
+                                          close()
+                                          if (next === 'NO_ASISTIO') {
+                                            setConfirmTransition({ apt, nextStatus: next })
+                                          } else {
+                                            void handleTransition(apt, next)
+                                          }
+                                        }}
+                                        className="flex w-full items-center px-3.5 py-2.5 font-medium text-ink hover:bg-slate-50"
+                                      >
+                                        {APPOINTMENT_ACTION_LABELS[next]}
+                                      </button>
+                                    ))}
+                                    {isLive && primaryNext ? (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close()
+                                          void handleOpenDetail(apt.id)
+                                        }}
+                                        className="flex w-full items-center px-3.5 py-2.5 font-medium text-ink hover:bg-slate-50"
+                                      >
+                                        Ver historial
+                                      </button>
+                                    ) : null}
+                                    {apt.linkPatientId ? (
+                                      <Link
+                                        to={`/admin/patients/${apt.linkPatientId}`}
+                                        role="menuitem"
+                                        onClick={close}
+                                        className="flex w-full items-center px-3.5 py-2.5 font-semibold text-clinical hover:bg-teal-50/70"
+                                      >
+                                        Abrir ficha del paciente
+                                      </Link>
+                                    ) : null}
+                                    {canCancel ? (
+                                      <>
+                                        <div className="my-1 border-t border-divider" />
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={submitting}
+                                          onClick={() => {
+                                            close()
+                                            setConfirmTransition({ apt, nextStatus: 'CANCELADA' })
+                                          }}
+                                          className="flex w-full items-center px-3.5 py-2.5 font-semibold text-critical-ink hover:bg-critical-bg"
+                                        >
+                                          {APPOINTMENT_ACTION_LABELS.CANCELADA}
+                                        </button>
+                                      </>
+                                    ) : null}
+                                  </>
+                                )}
+                              </TableActionMenu>
+                            </div>
+                          )
+                        })()
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {isLive ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenDetail(apt.id)}
+                              className={BTN_SECONDARY + ' !min-h-10 !px-3 !py-1.5 text-xs'}
                             >
-                              Expediente
+                              Historial
+                            </button>
+                          ) : null}
+                          {apt.linkPatientId && currentUser.role !== 'ESPECIALISTA' ? (
+                            <Link
+                              to={`/admin/patients/${apt.linkPatientId}`}
+                              className={BTN_SECONDARY + ' !min-h-10 !px-3 !py-1.5 text-xs text-clinical'}
+                            >
+                              Ficha
                             </Link>
-                            {apt.status !== 'CANCELADA' && apt.status !== 'NO_ASISTIO' ? (
+                          ) : null}
+                          {apt.clinicalRecordId && currentUser.role === 'ESPECIALISTA' ? (
+                            <>
                               <Link
-                                to={`/clinical/records/${apt.clinicalRecordId}/encounters/new?appointment=${apt.id}`}
-                                className="inline-flex min-h-11 items-center rounded-md bg-clinical px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-clinical-hover"
+                                to={`/clinical/records/${apt.clinicalRecordId}`}
+                                className={BTN_SECONDARY + ' !min-h-10 !px-3 !py-1.5 text-xs'}
                               >
-                                Iniciar atención
+                                Expediente
                               </Link>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </div>
+                              {apt.status !== 'CANCELADA' && apt.status !== 'NO_ASISTIO' ? (
+                                <Link
+                                  to={`/clinical/records/${apt.clinicalRecordId}/encounters/new?appointment=${apt.id}`}
+                                  className="inline-flex min-h-10 items-center rounded-md bg-clinical px-3 py-1.5 text-xs font-semibold text-white hover:bg-clinical-hover"
+                                >
+                                  Iniciar atención
+                                </Link>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )

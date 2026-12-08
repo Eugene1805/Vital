@@ -3,6 +3,8 @@ import {
   CalendarIcon,
   ChartBarIcon,
   ClockIcon,
+  FileTextIcon,
+  FolderIcon,
   HomeIcon,
   KeyIcon,
   UsersIcon,
@@ -18,21 +20,22 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
   const navItems =
     currentUser?.role === 'ADMIN_CLINICA'
       ? [
-          { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
+          { to: '/admin/staff', label: 'Personal', icon: <UsersIcon className="h-4 w-4" /> },
+          { to: '/admin/patients', label: 'Pacientes', icon: <FolderIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
           { to: '/admin/schedules', label: 'Horarios', icon: <ClockIcon className="h-4 w-4" /> },
           { to: '/admin/exceptional-access', label: 'Accesos excepcionales', icon: <KeyIcon className="h-4 w-4" /> },
-          { to: '/admin/staff', label: 'Personal', icon: <UsersIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
           { to: '/admin/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
+          { to: '/admin/audit', label: 'Bitácora', icon: <FileTextIcon className="h-4 w-4" /> },
           ...(!integratedProfile ? [{ to: '/admin/plan', label: 'Plan y vigencia' }] : []),
         ]
       : [
+          { to: '/admin/workspace', label: 'Mi ámbito', icon: <HomeIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
           { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
           { to: '/admin/exceptional-access', label: 'Acceso excepcional', icon: <KeyIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
-          { to: '/admin/workspace', label: 'Mi ámbito', icon: <HomeIcon className="h-4 w-4" /> },
         ]
 
   return (

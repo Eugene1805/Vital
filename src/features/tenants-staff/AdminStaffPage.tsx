@@ -1,9 +1,25 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
-import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  BTN_SOFT,
+  HeaderStatCard,
+  INPUT_CLASS,
+  PageHeader,
+  SectionCard,
+  TableActionMenu,
+} from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
-import { RxIcon } from '../../design-system/Icons.tsx'
+import {
+  CheckCircleIcon,
+  RxIcon,
+  SearchIcon,
+  UserIcon,
+  UsersIcon,
+} from '../../design-system/Icons.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import type { AssignableClinicRole, OrgRole, StaffAccount } from '../../domain/types.ts'
@@ -313,42 +329,33 @@ export function AdminStaffPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium text-clinical">Administración de personal</p>
-          <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Personal, roles y vínculos
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Administración de cuentas, facultades y vínculos dentro de {currentTenant.name}.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-ink">
-              {activeCount} de {quotaMax} cuentas activas
-            </span>
-            <span className="text-ink-muted">·</span>
-            <StatusBadge
-              tone={quotaReached ? 'warning' : 'positive'}
-              label={quotaReached ? 'Sin plazas disponibles' : `${Math.max(0, quotaMax - activeCount)} disponibles`}
+      <PageHeader
+        breadcrumbs={[{ label: 'Administración' }, { label: 'Personal' }]}
+        icon={<UsersIcon className="h-5 w-5" />}
+        title="Personal, roles y vínculos"
+        description={`Administración de cuentas, facultades y vínculos dentro de ${currentTenant.name}.`}
+        meta={
+          !integratedProfile ? (
+            <span className="text-xs text-ink-muted">Plan: {currentTenant.plan.name}</span>
+          ) : undefined
+        }
+        stats={
+          <>
+            <HeaderStatCard
+              icon={<UsersIcon className="h-5 w-5" />}
+              label="Cuentas activas"
+              value={`${activeCount} / ${quotaMax}`}
+              tone="teal"
             />
-            {!integratedProfile ? (
-              <span className="text-ink-muted">({currentTenant.plan.name})</span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            {quotaReached
-              ? 'Cuota alcanzada: desactiva una cuenta o solicita ampliación al Administrador de Plataforma.'
-              : 'Las cuentas desactivadas conservan su historial clínico previo y liberan cupo para nuevas altas.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-clinical px-4 py-2.5 text-sm font-semibold text-white hover:bg-clinical-hover"
-        >
-          Agregar integrante
-        </button>
-      </div>
+            <HeaderStatCard
+              icon={<CheckCircleIcon className="h-5 w-5" />}
+              label="Plazas disponibles"
+              value={quotaReached ? '0' : `${Math.max(0, quotaMax - activeCount)}`}
+              tone={quotaReached ? 'amber' : 'blue'}
+            />
+          </>
+        }
+      />
 
       {banner ? (
         <AlertBanner
@@ -358,249 +365,291 @@ export function AdminStaffPage() {
         />
       ) : null}
 
-      <section className="rounded-lg border border-divider bg-surface p-4">
-        <search>
-          <form
-            onSubmit={(e) => e.preventDefault()}
-            className={`grid gap-3 ${DEV_TOOLS_ENABLED ? 'md:grid-cols-[1fr_12rem_11rem_12rem]' : 'md:grid-cols-[1fr_12rem_11rem]'}`}
+      <SectionCard
+        title="Directorio de personal"
+        description={
+          quotaReached
+            ? 'Cuota alcanzada: desactiva una cuenta o solicita ampliación al Administrador de Plataforma.'
+            : 'Las cuentas desactivadas conservan su historial clínico previo y liberan cupo para nuevas altas.'
+        }
+        actions={
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className={BTN_PRIMARY}
           >
-            <div>
-              <label htmlFor="staff-search" className="block text-xs font-semibold text-ink">
-                Buscar integrante
-              </label>
-              <input
-                id="staff-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Nombre, correo o especialidad"
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="staff-role-filter" className="block text-xs font-semibold text-ink">
-                Rol
-              </label>
-              <select
-                id="staff-role-filter"
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as 'ALL' | AssignableClinicRole)}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ALL">Todos los roles</option>
-                <option value="ADMIN_CLINICA">Administrador de Clínica</option>
-                <option value="ESPECIALISTA">Especialista</option>
-                <option value="AUXILIAR">Auxiliar</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="staff-active-filter" className="block text-xs font-semibold text-ink">
-                Estado de cuenta
-              </label>
-              <select
-                id="staff-active-filter"
-                value={activeFilter}
-                onChange={(e) => setActiveFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ALL">Todas</option>
-                <option value="ACTIVE">Activas</option>
-                <option value="INACTIVE">Desactivadas</option>
-              </select>
-            </div>
-
-            {DEV_TOOLS_ENABLED ? (
+            Agregar integrante
+          </button>
+        }
+      >
+        <div className="space-y-5">
+          <search>
+            <form
+              onSubmit={(e) => e.preventDefault()}
+              className={`grid gap-3 ${DEV_TOOLS_ENABLED ? 'md:grid-cols-[1fr_12rem_11rem_12rem]' : 'md:grid-cols-[1fr_12rem_11rem]'}`}
+            >
               <div>
-                <label htmlFor="staff-view-mode" className="block text-xs font-semibold text-ink">
-                  Estado de vista
+                <label htmlFor="staff-search" className="block text-xs font-semibold text-ink">
+                  Buscar integrante
+                </label>
+                <div className="relative mt-1">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    id="staff-search"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Nombre, correo o especialidad"
+                    className={`${INPUT_CLASS} mt-0 pl-9`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="staff-role-filter" className="block text-xs font-semibold text-ink">
+                  Rol
                 </label>
                 <select
-                  id="staff-view-mode"
-                  value={viewMode}
-                  onChange={(e) => setViewMode(e.target.value as DataViewMode)}
-                  className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                  id="staff-role-filter"
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as 'ALL' | AssignableClinicRole)}
+                  className={INPUT_CLASS}
                 >
-                  <option value="ready">Datos disponibles</option>
-                  <option value="loading">Simular carga</option>
-                  <option value="error">Simular error</option>
+                  <option value="ALL">Todos los roles</option>
+                  <option value="ADMIN_CLINICA">Administrador de Clínica</option>
+                  <option value="ESPECIALISTA">Especialista</option>
+                  <option value="AUXILIAR">Auxiliar</option>
                 </select>
               </div>
-            ) : null}
-          </form>
-        </search>
-      </section>
 
-      {viewMode === 'loading' || (viewMode === 'ready' && authMode === 'identity' && identityDirectoryLoading) ? (
-        <StateView
-          mode="loading"
-          title="Cargando personal de la clínica..."
-          message="Consultando cuentas, roles y vínculos vigentes."
-        />
-      ) : viewMode === 'error' || (viewMode === 'ready' && authMode === 'identity' && identityDirectoryError) ? (
-        <StateView
-          mode="error"
-          title="Error al consultar el directorio de personal"
-          message={
-            authMode === 'identity' && viewMode === 'ready' && identityDirectoryError
-              ? identityDirectoryError
-              : 'Ocurrió un problema al consultar el directorio de personal.'
-          }
-          onRetry={() => {
-            if (viewMode === 'error') {
-              setViewMode('ready')
-            } else {
-              void refreshIdentityDirectory()
-            }
-          }}
-        />
-      ) : filteredAccounts.length === 0 ? (
-        <StateView
-          mode="empty"
-          title="Sin cuentas que coincidan con los filtros"
-          message="Modifica la búsqueda o registra un nuevo integrante dentro del cupo disponible."
-          action={
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('')
-                setRoleFilter('ALL')
-                setActiveFilter('ALL')
+              <div>
+                <label htmlFor="staff-active-filter" className="block text-xs font-semibold text-ink">
+                  Estado de cuenta
+                </label>
+                <select
+                  id="staff-active-filter"
+                  value={activeFilter}
+                  onChange={(e) => setActiveFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+                  className={INPUT_CLASS}
+                >
+                  <option value="ALL">Todas</option>
+                  <option value="ACTIVE">Activas</option>
+                  <option value="INACTIVE">Desactivadas</option>
+                </select>
+              </div>
+
+              {DEV_TOOLS_ENABLED ? (
+                <div>
+                  <label htmlFor="staff-view-mode" className="block text-xs font-semibold text-ink">
+                    Estado de vista
+                  </label>
+                  <select
+                    id="staff-view-mode"
+                    value={viewMode}
+                    onChange={(e) => setViewMode(e.target.value as DataViewMode)}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="ready">Datos disponibles</option>
+                    <option value="loading">Simular carga</option>
+                    <option value="error">Simular error</option>
+                  </select>
+                </div>
+              ) : null}
+            </form>
+          </search>
+
+          {viewMode === 'loading' || (viewMode === 'ready' && authMode === 'identity' && identityDirectoryLoading) ? (
+            <StateView
+              mode="loading"
+              title="Cargando personal de la clínica..."
+              message="Consultando cuentas, roles y vínculos vigentes."
+            />
+          ) : viewMode === 'error' || (viewMode === 'ready' && authMode === 'identity' && identityDirectoryError) ? (
+            <StateView
+              mode="error"
+              title="Error al consultar el directorio de personal"
+              message={
+                authMode === 'identity' && viewMode === 'ready' && identityDirectoryError
+                  ? identityDirectoryError
+                  : 'Ocurrió un problema al consultar el directorio de personal.'
+              }
+              onRetry={() => {
+                if (viewMode === 'error') {
+                  setViewMode('ready')
+                } else {
+                  void refreshIdentityDirectory()
+                }
               }}
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-slate-100"
+            />
+          ) : filteredAccounts.length === 0 ? (
+            <StateView
+              mode="empty"
+              title="Sin cuentas que coincidan con los filtros"
+              message="Modifica la búsqueda o registra un nuevo integrante dentro del cupo disponible."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('')
+                    setRoleFilter('ALL')
+                    setActiveFilter('ALL')
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Restablecer filtros
+                </button>
+              }
+            />
+          ) : (
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby={tableHeadingId}
+              className="table-wrapper rounded-lg border border-divider bg-surface"
             >
-              Restablecer filtros
-            </button>
-          }
-        />
-      ) : (
-        <div
-          tabIndex={0}
-          role="region"
-          aria-labelledby={tableHeadingId}
-          className="table-wrapper rounded-lg border border-divider bg-surface"
-        >
-          <table className="vital-table">
-            <caption id={tableHeadingId} className="sr-only">
-              Personal y cuentas de {currentTenant.name}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Integrante</th>
-                <th scope="col">Rol y especialidad</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Atribución y vínculos</th>
-                <th scope="col">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredAccounts.map((acc) => {
-                const linkedNames = acc.linkedSpecialistIds
-                  .map((id) => tenantAccounts.find((s) => s.id === id)?.fullName)
-                  .filter(Boolean)
-
-                return (
-                  <tr key={acc.id}>
-                    <th scope="row" className="text-left">
-                      <p className="font-semibold text-ink">{acc.fullName}</p>
-                      <p className="mt-0.5 font-mono text-xs text-ink-muted">{acc.email}</p>
-                    </th>
-                    <td data-label="Rol y especialidad">
-                      <p className="text-sm font-semibold text-ink">{ROLE_LABELS[acc.role]}</p>
-                      {acc.specialty ? (
-                        <p className="mt-0.5 text-xs text-ink-muted">
-                          Especialidad: {acc.specialty}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td data-label="Estado">
-                      <StatusBadge
-                        tone={acc.active ? 'positive' : 'neutral'}
-                        label={acc.active ? 'Activa' : 'Desactivada'}
-                      />
-                      {acc.mustChangePassword ? (
-                        <span className="mt-1 block font-mono text-xs text-amber-800">
-                          Clave temporal pendiente
-                        </span>
-                      ) : null}
-                    </td>
-                    <td data-label="Atribución y vínculos">
-                      {acc.role === 'ESPECIALISTA' ? (
-                        <div className="space-y-1 text-xs">
-                          <p className="font-mono text-ink">
-                            {acc.professionalAttribution
-                              ? `${acc.professionalAttribution.licenseCode} (${acc.professionalAttribution.title})`
-                              : 'Sin atribución profesional registrada'}
-                          </p>
-                          <StatusBadge
-                            tone={acc.permissions.canPrescribe ? 'info' : 'neutral'}
-                            icon={<RxIcon className="h-3.5 w-3.5 shrink-0" />}
-                            label={
-                              acc.permissions.canPrescribe
-                                ? 'Prescripción habilitada'
-                                : 'Sin permiso de prescripción'
-                            }
-                          />
-                        </div>
-                      ) : acc.role === 'AUXILIAR' ? (
-                        <div className="space-y-1 text-xs">
-                          <p className="font-semibold text-ink">
-                            Especialistas vinculados ({linkedNames.length}):
-                          </p>
-                          <p className="text-ink-muted">
-                            {linkedNames.length > 0
-                              ? linkedNames.join(', ')
-                              : 'Ninguno asignado (sin ámbito ordinario)'}
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="text-xs text-ink-muted">
-                          Administración operativa de la clínica
-                        </p>
-                      )}
-                    </td>
-                    <td data-label="Acciones">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openRoleModal(acc)}
-                          className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
-                        >
-                          Rol y facultades
-                        </button>
-                        {acc.role === 'AUXILIAR' ? (
-                          <button
-                            type="button"
-                            onClick={() => openLinksModal(acc)}
-                            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100"
-                          >
-                            Especialistas vinculados
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setToggleError(null)
-                            setModal({ type: 'toggleActive', account: acc })
-                          }}
-                          className={`inline-flex min-h-11 items-center rounded-md border px-3 py-1.5 text-xs font-semibold ${
-                            acc.active
-                              ? 'border-red-700 bg-surface text-critical-ink hover:bg-red-50'
-                              : 'border-teal-700 bg-surface text-clinical hover:bg-teal-50'
-                          }`}
-                        >
-                          {acc.active ? 'Desactivar' : 'Reactivar'}
-                        </button>
-                      </div>
-                    </td>
+              <table className="vital-table">
+                <caption id={tableHeadingId} className="sr-only">
+                  Personal y cuentas de {currentTenant.name}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Integrante</th>
+                    <th scope="col">Rol y especialidad</th>
+                    <th scope="col" className="text-center">Estado</th>
+                    <th scope="col">Atribución y vínculos</th>
+                    <th scope="col" className="text-center">Acciones</th>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {filteredAccounts.map((acc) => {
+                    const linkedNames = acc.linkedSpecialistIds
+                      .map((id) => tenantAccounts.find((s) => s.id === id)?.fullName)
+                      .filter(Boolean)
+
+                    return (
+                      <tr key={acc.id}>
+                        <th scope="row" className="text-left">
+                          <div className="flex items-center gap-2.5">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                              <UserIcon className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-ink">{acc.fullName}</p>
+                              <p className="mt-0.5 font-mono text-xs text-ink-muted">{acc.email}</p>
+                            </div>
+                          </div>
+                        </th>
+                        <td data-label="Rol y especialidad">
+                          <p className="text-sm font-semibold text-ink">{ROLE_LABELS[acc.role]}</p>
+                          {acc.specialty ? (
+                            <p className="mt-0.5 text-xs text-ink-muted">
+                              Especialidad: {acc.specialty}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td data-label="Estado" className="text-center">
+                          <div className="inline-flex flex-col items-center">
+                            <StatusBadge
+                              tone={acc.active ? 'positive' : 'neutral'}
+                              label={acc.active ? 'Activa' : 'Desactivada'}
+                            />
+                            {acc.mustChangePassword ? (
+                              <span className="mt-1 block font-mono text-xs text-amber-800">
+                                Clave temporal pendiente
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td data-label="Atribución y vínculos">
+                          {acc.role === 'ESPECIALISTA' ? (
+                            <div className="space-y-1 text-xs">
+                              <p className="font-mono text-ink">
+                                {acc.professionalAttribution
+                                  ? `${acc.professionalAttribution.licenseCode} (${acc.professionalAttribution.title})`
+                                  : 'Sin atribución profesional registrada'}
+                              </p>
+                              <StatusBadge
+                                tone={acc.permissions.canPrescribe ? 'info' : 'neutral'}
+                                icon={<RxIcon className="h-3.5 w-3.5 shrink-0" />}
+                                label={
+                                  acc.permissions.canPrescribe
+                                    ? 'Prescripción habilitada'
+                                    : 'Sin permiso de prescripción'
+                                }
+                              />
+                            </div>
+                          ) : acc.role === 'AUXILIAR' ? (
+                            <div className="space-y-1 text-xs">
+                              <p className="font-semibold text-ink">
+                                Especialistas vinculados ({linkedNames.length}):
+                              </p>
+                              <p className="text-ink-muted">
+                                {linkedNames.length > 0
+                                  ? linkedNames.join(', ')
+                                  : 'Ninguno asignado (sin ámbito ordinario)'}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-ink-muted">
+                              Administración operativa de la clínica
+                            </p>
+                          )}
+                        </td>
+                        <td data-label="Acciones" className="text-center">
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openRoleModal(acc)}
+                              className={`${BTN_SOFT} min-h-10 px-3 py-1.5 text-xs`}
+                            >
+                              Rol y facultades
+                            </button>
+                            <TableActionMenu label={`Acciones para ${acc.fullName}`}>
+                              {(close) => (
+                                <>
+                                  {acc.role === 'AUXILIAR' ? (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        close()
+                                        openLinksModal(acc)
+                                      }}
+                                      className="flex w-full items-center px-3.5 py-2 font-medium text-ink hover:bg-slate-100"
+                                    >
+                                      Especialistas vinculados
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close()
+                                      setToggleError(null)
+                                      setModal({ type: 'toggleActive', account: acc })
+                                    }}
+                                    className={`flex w-full items-center px-3.5 py-2 font-semibold ${
+                                      acc.active
+                                        ? 'text-critical-ink hover:bg-red-50'
+                                        : 'text-clinical hover:bg-teal-50'
+                                    }`}
+                                  >
+                                    {acc.active ? 'Desactivar cuenta' : 'Reactivar cuenta'}
+                                  </button>
+                                </>
+                              )}
+                            </TableActionMenu>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+      </SectionCard>
 
       {/* Modal: Alta de personal */}
       <ModalDialog

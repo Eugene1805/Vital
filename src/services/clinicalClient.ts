@@ -26,11 +26,12 @@ export function searchPatients(searchTerm: string, page = 1, signal?: AbortSigna
 }
 
 export function listVisiblePatients(
-  params: { q?: string; page?: number; pageSize?: number } = {},
+  params: { q?: string; page?: number; pageSize?: number; specialistId?: string } = {},
   signal?: AbortSignal,
 ) {
   const qs = new URLSearchParams()
   if (params.q?.trim()) qs.set('q', params.q.trim())
+  if (params.specialistId) qs.set('specialistId', params.specialistId)
   qs.set('page', String(params.page ?? 1))
   qs.set('pageSize', String(params.pageSize ?? 10))
   return api.requestWithAutoRefresh<PatientSearchPage>(`/v1/patients?${qs.toString()}`, { signal })
