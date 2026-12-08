@@ -65,10 +65,10 @@ test.describe('Vital Oleada 2 E2E', () => {
     await page.getByRole('button', { name: /Administrador \(Clínica Norte\)/i }).click()
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
     await expect(page).toHaveURL(/\/admin\/staff$/)
-    await expect(page.getByRole('heading', { name: 'Personal, roles y vínculos auxiliares' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Personal, roles y vínculos' })).toBeVisible()
 
     // Ir a Pacientes
-    const mobileMenu = page.getByRole('button', { name: 'Menú' })
+    const mobileMenu = page.getByRole('button', { name: 'Menú', exact: true })
     if (await mobileMenu.isVisible()) {
       await mobileMenu.click()
       await page
@@ -130,12 +130,21 @@ test.describe('Vital Oleada 2 E2E', () => {
 
     await page.goto('/login')
     await switchDemoProfile(page, /Enf\. Clara Ramírez/i)
+    await expect(page).toHaveURL(/\/admin\/workspace$/)
+
+    const mobilePatientsMenu = page.getByRole('button', { name: 'Menú', exact: true })
+    if (await mobilePatientsMenu.isVisible()) {
+      await mobilePatientsMenu.click()
+      await page.locator('#mobile-primary-nav').getByRole('link', { name: 'Pacientes', exact: true }).click()
+    } else {
+      await page.getByRole('link', { name: 'Pacientes', exact: true }).first().click()
+    }
     await expect(page).toHaveURL(/\/admin\/patients$/)
 
     // PAT-0102 está fuera de ámbito -> listado no lo expone
     await expect(page.locator('tbody')).not.toContainText('PAT-0102')
 
-    const mobileMenu = page.getByRole('button', { name: 'Menú' })
+    const mobileMenu = page.getByRole('button', { name: 'Menú', exact: true })
     if (await mobileMenu.isVisible()) {
       await mobileMenu.click()
       await page

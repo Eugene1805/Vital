@@ -26,7 +26,7 @@ async function switchDemoProfile(page: Page, profileName: RegExp) {
 async function clickNavLink(page: Page, label: string) {
   const isMobile = (page.viewportSize()?.width ?? 1280) < 768
   if (isMobile) {
-    const mobileMenu = page.getByRole('button', { name: 'Menú' })
+    const mobileMenu = page.getByRole('button', { name: 'Menú', exact: true })
     await mobileMenu.click()
     await page.locator('#mobile-primary-nav').getByRole('link', { name: label, exact: true }).click()
   } else {
@@ -42,6 +42,9 @@ test.describe('Vital Oleada 4 E2E', () => {
 
     await page.goto('/login')
     await switchDemoProfile(page, /Enf\. Clara Ramírez/)
+    await expect(page).toHaveURL(/\/admin\/workspace$/)
+
+    await clickNavLink(page, 'Pacientes')
     await expect(page).toHaveURL(/\/admin\/patients$/)
 
     // CU-19 ratificado: captura preliminar parcial sin requerir los 3 signos vitales
@@ -119,7 +122,7 @@ test.describe('Vital Oleada 4 E2E', () => {
 
     // Auxiliar atiende OBSERVADO y prepara nuevo corte para Dr. Salazar
     await switchDemoProfile(page, /Enf\. Clara Ramírez/)
-    await expect(page).toHaveURL(/\/admin\/patients$/)
+    await expect(page).toHaveURL(/\/admin\/workspace$/)
 
     await clickNavLink(page, 'Cobranza y cortes')
     await page.getByRole('tab', { name: /Cortes por especialista/i }).click()
@@ -168,9 +171,9 @@ test.describe('Vital Oleada 4 E2E', () => {
     await page.getByRole('button', { name: 'Ingresar a Plataforma' }).click()
     await expect(page).toHaveURL(/\/platform\/clinics$/)
 
-    await clickNavLink(page, 'Indicadores BI')
+    await clickNavLink(page, 'Indicadores')
     await expect(page).toHaveURL(/\/platform\/bi$/)
-    await expect(page.getByRole('heading', { name: 'Indicadores globales' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Indicadores de la plataforma' })).toBeVisible()
 
     // Periodo vacío muestra 0 como Disponible, distinto de No disponible
     await page.getByRole('button', { name: 'Periodo vacío (probar 0)' }).click()
@@ -197,7 +200,7 @@ test.describe('Vital Oleada 4 E2E', () => {
     await expect(page).toHaveURL(/\/admin\/staff$/)
     await expectNoHorizontalOverflow(page)
 
-    await clickNavLink(page, 'Indicadores BI')
+    await clickNavLink(page, 'Indicadores')
     await expect(page).toHaveURL(/\/admin\/bi$/)
 
     const paymentsCard = page.locator('article', { hasText: 'Cobros registrados' })

@@ -53,7 +53,7 @@ test.describe('Vital Oleada 1 E2E', () => {
     await page.getByRole('button', { name: 'Ingresar a la clínica' }).click()
 
     await expect(page).toHaveURL(/\/admin\/staff$/)
-    await expect(page.getByRole('heading', { name: 'Personal, roles y vínculos auxiliares' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Personal, roles y vínculos' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     expect(errors).toEqual([])
   })
@@ -95,7 +95,7 @@ test.describe('Vital Oleada 1 E2E', () => {
     await expect(page.getByRole('table')).toBeVisible()
 
     // Navegar a Plan y vigencia (usando menú móvil si está visible)
-    const mobileMenuButton = page.getByRole('button', { name: 'Menú' })
+    const mobileMenuButton = page.getByRole('button', { name: 'Menú', exact: true })
     if (await mobileMenuButton.isVisible()) {
       await mobileMenuButton.click()
       await page.locator('#mobile-primary-nav').getByRole('link', { name: 'Plan y vigencia' }).click()
