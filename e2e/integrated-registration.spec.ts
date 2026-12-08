@@ -99,7 +99,7 @@ test('registra una clínica nueva, acredita su respaldo y habilita el primer acc
     await change.getByLabel('Nueva contraseña').fill('V!1-' + crypto.randomUUID().slice(0, 20))
     await change.getByRole('button', { name: 'Actualizar contraseña' }).click()
     await expect(change).toBeHidden()
-    await expect(clinic.getByRole('heading', { name: 'Personal, roles y vínculos auxiliares' })).toBeVisible()
+    await expect(clinic.getByRole('heading', { name: 'Personal, roles y vínculos' })).toBeVisible()
   } finally {
     await clinic.close()
   }

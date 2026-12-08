@@ -26,7 +26,7 @@ async function switchDemoProfile(page: Page, profileName: RegExp) {
 async function clickNavLink(page: Page, label: string) {
   const isMobile = (page.viewportSize()?.width ?? 1280) < 768
   if (isMobile) {
-    const mobileMenu = page.getByRole('button', { name: 'Menú' })
+    const mobileMenu = page.getByRole('button', { name: 'Menú', exact: true })
     await mobileMenu.click()
     await page.locator('#mobile-primary-nav').getByRole('link', { name: label, exact: true }).click()
   } else {
@@ -42,11 +42,11 @@ test.describe('Vital Oleada 3 E2E', () => {
 
     await page.goto('/login')
     await switchDemoProfile(page, /Enf\. Clara Ramírez/)
-    await expect(page).toHaveURL(/\/admin\/patients$/)
+    await expect(page).toHaveURL(/\/admin\/workspace$/)
 
     await clickNavLink(page, 'Agenda')
     await expect(page).toHaveURL(/\/admin\/appointments$/)
-    await expect(page.getByRole('heading', { name: /Agenda interna de citas/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Agenda de la clínica/i })).toBeVisible()
 
     // Intentar agendar con empalme exacto en GMT-6 (Dra. Mendoza ya tiene apt-norte-1 a las 10:00 por 30 min)
     await page.getByRole('button', { name: 'Nueva cita' }).click()
@@ -69,11 +69,12 @@ test.describe('Vital Oleada 3 E2E', () => {
 
     // Transicionar cita PROGRAMADA -> CONFIRMADA
     const aptRow = page.locator('tbody tr', { hasText: 'Control cardiológico mensual' })
-    await aptRow.getByRole('button', { name: 'Pasar a CONFIRMADA' }).click()
-    await expect(aptRow).toContainText('CONFIRMADA')
+    await aptRow.getByRole('button', { name: 'Confirmar cita' }).click()
+    await expect(aptRow).toContainText('Confirmada')
 
     // Entrar a Ficha administrativa del paciente e ir a Preparación preliminar (CU-19) sin requerir cita
-    await aptRow.getByRole('link', { name: 'Ficha' }).click()
+    await aptRow.getByRole('button', { name: 'Más acciones' }).click()
+    await page.getByRole('menuitem', { name: 'Abrir ficha del paciente' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101$/)
     await page.getByRole('link', { name: 'Preparación preliminar' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101\/triage$/)
@@ -172,7 +173,7 @@ test.describe('Vital Oleada 3 E2E', () => {
 
     await page.goto('/login')
     await switchDemoProfile(page, /Enf\. Clara Ramírez/)
-    await expect(page).toHaveURL(/\/admin\/patients$/)
+    await expect(page).toHaveURL(/\/admin\/workspace$/)
 
     await clickNavLink(page, 'Pacientes')
     await expect(page).toHaveURL(/\/admin\/patients$/)
