@@ -1,47 +1,122 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import {
+  AlertBanner,
+  BTN_GHOST,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  BTN_SOFT,
+  FormField,
+  INPUT_CLASS,
+  KeyValueGrid,
+  SectionCard,
+} from '../../design-system/FormPrimitives.tsx'
+import { PlusIcon } from '../../design-system/Icons.tsx'
+import { ModalDialog } from '../../design-system/ModalDialog.tsx'
+import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { writeClinical } from '../../services/clinicalClient.ts'
 import { createDocumentsClient } from '../../services/documentsClient.ts'
 import { createPrescriptionClient } from '../../services/prescriptionClient.ts'
 import { useClinicalRead, type ClinicalPage } from './clinicalRead.ts'
 
-const control = 'rounded-md border border-divider px-3 py-2'
-const sources = ['Declarado por paciente o representante', 'Registrado por profesional']
 const bloodTypes = ['A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−']
-const categories = ['Personal patológico', 'Personal no patológico', 'Quirúrgico', 'Familiar', 'Medicación habitual']
+const categories = [
+  'Enfermedades crónicas y padecimientos (Personal patológico)',
+  'Antecedentes no patológicos',
+  'Cirugías previas (Quirúrgico)',
+  'Antecedentes familiares',
+  'Medicación habitual (Uso continuo)',
+]
+const CATEGORY_SUMMARY_ORDER: Array<{ id: number; title: string; emptyText: string }> = [
+  {
+    id: 1,
+    title: 'Enfermedades crónicas y padecimientos',
+    emptyText: 'Sin enfermedades crónicas o padecimientos registrados.',
+  },
+  {
+    id: 3,
+    title: 'Cirugías previas',
+    emptyText: 'Sin cirugías previas registradas.',
+  },
+  {
+    id: 5,
+    title: 'Medicación habitual',
+    emptyText: 'Sin medicamentos de uso continuo registrados.',
+  },
+  {
+    id: 4,
+    title: 'Antecedentes familiares',
+    emptyText: 'Sin antecedentes familiares registrados.',
+  },
+  {
+    id: 2,
+    title: 'Antecedentes no patológicos',
+    emptyText: 'Sin antecedentes no patológicos registrados.',
+  },
+]
 const severities = ['Leve', 'Moderada', 'Grave']
-type EntryBase = { id: string; source: number; recordedAtUtc: string; isCurrent: boolean; correctionReason: string | null }
-type Entry = EntryBase & ({ kind: 'allergies'; allergen: string; reaction: string | null; severity: number | null } |
-  { kind: 'medical-entries'; category: number; description: string })
-type Header = { bloodType: number | null; bloodTypeSource: number | null; allergyStatus: number; concurrencyStamp: string | null }
-type History = {
-  specialistView?: Header & { allergies: Omit<Extract<Entry, { kind: 'allergies' }>, 'kind'>[];
-    medicalHistoryEntries: Omit<Extract<Entry, { kind: 'medical-entries' }>, 'kind'>[] }
-  auxiliarView?: Header & { declaredAllergies: Omit<Extract<Entry, { kind: 'allergies' }>, 'kind'>[];
-    declaredMedicalHistoryEntries: Omit<Extract<Entry, { kind: 'medical-entries' }>, 'kind'>[] }
+
+type EntryBase = {
+  id: string
+  source: number
+  recordedAtUtc: string
+  isCurrent: boolean
+  correctionReason: string | null
 }
-type Editor = { kind: Entry['kind'] | 'blood-type'; entry?: Entry }
+type Entry = EntryBase &
+  (
+    | { kind: 'allergies'; allergen: string; reaction: string | null; severity: number | null }
+    | { kind: 'medical-entries'; category: number; description: string }
+  )
+type Header = {
+  bloodType: number | null
+  bloodTypeSource: number | null
+  allergyStatus: number
+  concurrencyStamp: string | null
+}
+type History = {
+  specialistView?: Header & {
+    allergies: Omit<Extract<Entry, { kind: 'allergies' }>, 'kind'>[]
+    medicalHistoryEntries: Omit<Extract<Entry, { kind: 'medical-entries' }>, 'kind'>[]
+  }
+  auxiliarView?: Header & {
+    declaredAllergies: Omit<Extract<Entry, { kind: 'allergies' }>, 'kind'>[]
+    declaredMedicalHistoryEntries: Omit<Extract<Entry, { kind: 'medical-entries' }>, 'kind'>[]
+  }
+}
+type Editor = { kind: Entry['kind'] | 'blood-type'; entry?: Entry; defaultCategory?: number }
 
 export function IntegratedHistory({ recordId }: { recordId: string }) {
   const path = 'clinical-records/' + recordId + '/history'
   const history = useClinicalRead<History>(path)
   const [editor, setEditor] = useState<Editor>()
   const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
+
   const specialist = history.data?.specialistView
   const auxiliary = history.data?.auxiliarView
   const header = specialist ?? auxiliary
   const entries: Entry[] = [
-    ...(specialist?.allergies ?? auxiliary?.declaredAllergies ?? []).map(item => ({ ...item, kind: 'allergies' as const })),
-    ...(specialist?.medicalHistoryEntries ?? auxiliary?.declaredMedicalHistoryEntries ?? []).map(item => ({ ...item, kind: 'medical-entries' as const })),
+    ...(specialist?.allergies ?? auxiliary?.declaredAllergies ?? []).map((item) => ({
+      ...item,
+      kind: 'allergies' as const,
+    })),
+    ...(specialist?.medicalHistoryEntries ?? auxiliary?.declaredMedicalHistoryEntries ?? []).map(
+      (item) => ({ ...item, kind: 'medical-entries' as const }),
+    ),
   ]
 
   async function declareNoKnownAllergies() {
     setBusy(true)
     setError('')
+    setFeedback('')
     try {
-      await writeClinical(path + '/no-known-allergies', 'PUT', { expectedConcurrencyStamp: header?.concurrencyStamp })
+      await writeClinical(path + '/no-known-allergies', 'PUT', {
+        expectedConcurrencyStamp: header?.concurrencyStamp,
+      })
+      setFeedback('Se registró que el paciente no tiene alergias conocidas.')
       history.reload()
     } catch (failure) {
       setError((failure as Error).message)
@@ -50,207 +125,698 @@ export function IntegratedHistory({ recordId }: { recordId: string }) {
     }
   }
 
-  return <section id="historia-clinica" className="space-y-3 rounded-lg border border-divider p-4">
-    <h2 className="text-xl font-semibold">Historia clínica</h2>
-    {!header && (history.error ? <div><p role="alert">{history.error}</p>
-      <button className={control} onClick={history.reload}>Volver a consultar historia</button></div> :
-      <p role="status">Consultando historia clínica…</p>)}
-    {header && <>
-      <p>Grupo sanguíneo: {header.bloodType ? bloodTypes[header.bloodType - 1] : 'Desconocido'}
-        {header.bloodTypeSource ? ' · ' + sources[header.bloodTypeSource - 1] : ''}</p>
-      <p>Alergias: {['Sin información', 'Sin alergias conocidas', 'Alergias registradas'][header.allergyStatus]}</p>
-      {entries.length > 0 && <ul className="grid gap-2">{entries.map(entry => <li key={entry.id} className={control + ' space-y-1'}>
-        <p className="font-semibold">{entry.kind === 'allergies' ? 'Alergia: ' + entry.allergen : categories[entry.category - 1]}</p>
-        <p className="whitespace-pre-wrap">{entry.kind === 'allergies' ? entry.reaction : entry.description}</p>
-        {entry.kind === 'allergies' && entry.severity && <p>{severities[entry.severity - 1]}</p>}
-        <p>{sources[entry.source - 1]} · {formatDateTimeGmt6(entry.recordedAtUtc)} · {entry.isCurrent ? 'Vigente' : 'Sustituido'}</p>
-        {entry.correctionReason && <p>Motivo de corrección: {entry.correctionReason}</p>}
-        {entry.isCurrent && <button className={control} onClick={() => setEditor({ kind: entry.kind, entry })}>
-          {entry.kind === 'allergies' ? 'Corregir alergia' : 'Corregir antecedente'}
-        </button>}
-      </li>)}</ul>}
-      <div className="flex flex-wrap gap-2">
-        <button className={control} onClick={() => setEditor({ kind: 'blood-type' })}>Registrar grupo sanguíneo</button>
-        <button className={control} onClick={() => setEditor({ kind: 'allergies' })}>Registrar alergia</button>
-        <button className={control} onClick={() => setEditor({ kind: 'medical-entries' })}>Registrar antecedente</button>
-        {header.allergyStatus === 0 && <button className={control} disabled={busy}
-          onClick={() => void declareNoKnownAllergies()}>Declarar sin alergias conocidas</button>}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {editor && <HistoryEditor key={editor.entry?.id ?? editor.kind} path={path} editor={editor} header={header}
-        specialist={Boolean(specialist)} onCancel={() => setEditor(undefined)}
-        onSaved={() => { setEditor(undefined); history.reload() }} />}
-    </>}
-  </section>
+  const bloodLabel = header?.bloodType ? bloodTypes[header.bloodType - 1] : 'Sin registrar'
+  const allergyLabel = header
+    ? ['Sin información', 'Sin alergias conocidas', 'Alergias registradas'][header.allergyStatus]
+    : '—'
+
+  return (
+    <SectionCard
+      title="Historia clínica"
+      description="Grupo sanguíneo, alergias y antecedentes relevantes del paciente."
+      actions={
+        header ? (
+          <div className="flex flex-wrap gap-2">
+            {header.allergyStatus === 0 ? (
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                disabled={busy}
+                onClick={() => void declareNoKnownAllergies()}
+              >
+                Sin alergias conocidas
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={BTN_PRIMARY}
+              onClick={() => {
+                setError('')
+                setFeedback('')
+                setEditor({ kind: 'blood-type' })
+              }}
+            >
+              Editar historia clínica
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
+      {!header ? (
+        history.error ? (
+          <AlertBanner
+            tone="critical"
+            message={history.error}
+            actions={
+              <button type="button" className={BTN_SECONDARY} onClick={history.reload}>
+                Reintentar
+              </button>
+            }
+          />
+        ) : (
+          <p role="status" className="text-sm text-ink-muted">
+            Consultando historia clínica…
+          </p>
+        )
+      ) : (
+        <div className="space-y-5">
+          {feedback ? (
+            <AlertBanner tone="positive" message={feedback} onDismiss={() => setFeedback('')} />
+          ) : null}
+          {error ? (
+            <AlertBanner tone="critical" message={error} onDismiss={() => setError('')} />
+          ) : null}
+
+          <KeyValueGrid
+            items={[
+              { label: 'Grupo sanguíneo', value: bloodLabel },
+              {
+                label: 'Estado de alergias',
+                value: (
+                  <StatusBadge
+                    tone={
+                      header.allergyStatus === 2
+                        ? 'warning'
+                        : header.allergyStatus === 1
+                          ? 'positive'
+                          : 'neutral'
+                    }
+                    label={allergyLabel}
+                  />
+                ),
+              },
+            ]}
+          />
+
+          {(() => {
+            const allergyEntries = entries.filter(
+              (item): item is Extract<Entry, { kind: 'allergies' }> => item.kind === 'allergies',
+            )
+            const medicalEntries = entries.filter(
+              (item): item is Extract<Entry, { kind: 'medical-entries' }> =>
+                item.kind === 'medical-entries',
+            )
+
+            return (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-divider bg-slate-50/70 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-ink">Alergias</h3>
+                      <StatusBadge
+                        tone={allergyEntries.length > 0 ? 'warning' : 'neutral'}
+                        label={`${allergyEntries.length}`}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className={BTN_SOFT + ' !min-h-9 !px-3 !py-1.5 text-xs'}
+                      onClick={() => {
+                        setError('')
+                        setFeedback('')
+                        setEditor({ kind: 'allergies' })
+                      }}
+                    >
+                      <PlusIcon className="h-3.5 w-3.5" />
+                      <span>Registrar alergia</span>
+                    </button>
+                  </div>
+
+                  {allergyEntries.length > 0 ? (
+                    <ul className="grid gap-2.5">
+                      {allergyEntries.map((entry) => (
+                        <li
+                          key={entry.id}
+                          className="flex flex-col gap-2 rounded-md border border-divider bg-surface p-3 sm:flex-row sm:items-start sm:justify-between"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-ink">
+                                {entry.allergen}
+                              </span>
+                              {entry.severity ? (
+                                <StatusBadge
+                                  tone={entry.severity === 3 ? 'critical' : 'warning'}
+                                  label={severities[entry.severity - 1]}
+                                />
+                              ) : null}
+                              <StatusBadge
+                                tone={entry.isCurrent ? 'info' : 'neutral'}
+                                label={entry.isCurrent ? 'Vigente' : 'Sustituido'}
+                              />
+                            </div>
+                            <p className="whitespace-pre-wrap text-sm text-ink">
+                              {entry.reaction || 'Sin reacción descrita'}
+                            </p>
+                            <p className="text-xs text-ink-muted">
+                              Registrado el {formatDateTimeGmt6(entry.recordedAtUtc)}
+                            </p>
+                            {entry.correctionReason ? (
+                              <p className="text-xs text-ink-muted">
+                                Motivo de corrección: {entry.correctionReason}
+                              </p>
+                            ) : null}
+                          </div>
+                          {entry.isCurrent ? (
+                            <button
+                              type="button"
+                              className={BTN_GHOST + ' shrink-0'}
+                              onClick={() => {
+                                setError('')
+                                setFeedback('')
+                                setEditor({ kind: 'allergies', entry })
+                              }}
+                            >
+                              Corregir
+                            </button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-ink-muted">
+                      {header.allergyStatus === 1
+                        ? 'El paciente declaró no tener alergias conocidas.'
+                        : 'Sin alergias registradas en este expediente.'}
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {CATEGORY_SUMMARY_ORDER.map((cat) => {
+                    const catEntries = medicalEntries.filter((e) => e.category === cat.id)
+                    return (
+                      <div
+                        key={cat.id}
+                        className="flex flex-col justify-between rounded-lg border border-divider bg-slate-50/70 p-4"
+                      >
+                        <div>
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-bold text-ink">{cat.title}</h3>
+                              <StatusBadge
+                                tone={catEntries.length > 0 ? 'info' : 'neutral'}
+                                label={`${catEntries.length}`}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className={BTN_GHOST + ' !min-h-9 !px-2.5 !py-1 text-xs'}
+                              onClick={() => {
+                                setError('')
+                                setFeedback('')
+                                setEditor({ kind: 'medical-entries', defaultCategory: cat.id })
+                              }}
+                            >
+                              <PlusIcon className="h-3.5 w-3.5" />
+                              <span>Agregar</span>
+                            </button>
+                          </div>
+
+                          {catEntries.length > 0 ? (
+                            <ul className="space-y-2.5">
+                              {catEntries.map((entry) => (
+                                <li
+                                  key={entry.id}
+                                  className="flex flex-col gap-1.5 rounded-md border border-divider bg-surface p-3"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <StatusBadge
+                                      tone={entry.isCurrent ? 'info' : 'neutral'}
+                                      label={entry.isCurrent ? 'Vigente' : 'Sustituido'}
+                                    />
+                                    {entry.isCurrent ? (
+                                      <button
+                                        type="button"
+                                        className={BTN_GHOST + ' !min-h-8 !px-2 !py-1 text-xs'}
+                                        onClick={() => {
+                                          setError('')
+                                          setFeedback('')
+                                          setEditor({ kind: 'medical-entries', entry })
+                                        }}
+                                      >
+                                        Corregir
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                  <p className="whitespace-pre-wrap text-sm text-ink">
+                                    {entry.description}
+                                  </p>
+                                  <p className="text-xs text-ink-muted">
+                                    Registrado el {formatDateTimeGmt6(entry.recordedAtUtc)}
+                                  </p>
+                                  {entry.correctionReason ? (
+                                    <p className="text-xs text-ink-muted">
+                                      Motivo de corrección: {entry.correctionReason}
+                                    </p>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-ink-muted">{cat.emptyText}</p>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })()}
+        </div>
+      )}
+
+      {header && editor ? (
+        <HistoryEditorModal
+          key={`${editor.entry?.id ?? editor.kind}-${editor.defaultCategory ?? ''}`}
+          path={path}
+          editor={editor}
+          header={header}
+          specialist={Boolean(specialist)}
+          onSelectKind={(kind) => setEditor({ kind })}
+          onCancel={() => setEditor(undefined)}
+          onSaved={(msg) => {
+            setEditor(undefined)
+            setFeedback(msg)
+            history.reload()
+          }}
+        />
+      ) : null}
+    </SectionCard>
+  )
 }
 
-function HistoryEditor({ path, editor, header, specialist, onSaved, onCancel }: {
-  path: string; editor: Editor; header: Header; specialist: boolean; onSaved: () => void; onCancel: () => void
+function HistoryEditorModal({
+  path,
+  editor,
+  header,
+  specialist,
+  onSelectKind,
+  onSaved,
+  onCancel,
+}: {
+  path: string
+  editor: Editor
+  header: Header
+  specialist: boolean
+  onSelectKind: (kind: Editor['kind']) => void
+  onSaved: (message: string) => void
+  onCancel: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { kind, entry } = editor
   const allergy = entry?.kind === 'allergies' ? entry : undefined
   const antecedent = entry?.kind === 'medical-entries' ? entry : undefined
+  const hasExistingBloodType = Boolean(header.bloodType && header.bloodType > 0)
+  const needsChangeReason = Boolean(entry) || (kind === 'blood-type' && hasExistingBloodType)
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const value = (name: string) => String(fields.get(name) ?? '').trim()
-    const source = Number(value('source'))
+    const source = entry?.source ?? (specialist ? 2 : 1)
     const stamp = header.concurrencyStamp
     const correctionReason = entry ? value('reason') : undefined
+
     setError('')
     setBusy(true)
     try {
       const resource = path + '/' + kind + (entry ? '/' + entry.id + '/corrections' : '')
       if (kind === 'blood-type') {
         await writeClinical(resource, 'PUT', {
-          bloodType: Number(value('bloodType')) || null, source, changeReason: value('reason') || null,
+          bloodType: Number(value('bloodType')) || null,
+          source,
+          changeReason: needsChangeReason ? value('reason') || null : null,
           expectedConcurrencyStamp: stamp,
         })
+        onSaved('Grupo sanguíneo guardado correctamente.')
       } else if (kind === 'allergies') {
         await writeClinical(resource, 'POST', {
-          allergen: value('allergen'), reaction: value('reaction') || null, severity: Number(value('severity')) || null,
-          source, correctionReason, expectedHistoryConcurrencyStamp: entry ? undefined : stamp,
+          allergen: value('allergen'),
+          reaction: value('reaction') || null,
+          severity: Number(value('severity')) || null,
+          source,
+          correctionReason,
+          expectedHistoryConcurrencyStamp: entry ? undefined : stamp,
         })
+        onSaved(entry ? 'Alergia corregida correctamente.' : 'Alergia registrada correctamente.')
       } else {
         await writeClinical(resource, 'POST', {
-          category: Number(value('category')), description: value('description'), source, correctionReason,
+          category: Number(value('category')),
+          description: value('description'),
+          source,
+          correctionReason,
         })
+        onSaved(
+          entry ? 'Antecedente corregido correctamente.' : 'Antecedente registrado correctamente.',
+        )
       }
-      onSaved()
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
       setBusy(false)
     }
   }
-  return <form className={control + ' grid gap-3'} aria-label="Registro de historia clínica" onSubmit={event => void save(event)}>
-    {kind === 'blood-type' && <label>Grupo sanguíneo <select name="bloodType" defaultValue={header.bloodType ?? 0}>
-      <option value="0">Desconocido</option>
-      {bloodTypes.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
-    </select></label>}
-    {kind === 'allergies' && <>
-      <label>Alérgeno <input className={control} name="allergen" required maxLength={200} defaultValue={allergy?.allergen} /></label>
-      <label>Reacción <textarea className={control} name="reaction" maxLength={1000} defaultValue={allergy?.reaction ?? ''} /></label>
-      <label>Gravedad <select name="severity" defaultValue={allergy?.severity ?? 0}>
-        <option value="0">Sin especificar</option>
-        {severities.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
-      </select></label>
-    </>}
-    {kind === 'medical-entries' && <>
-      <label>Categoría del antecedente <select name="category" defaultValue={antecedent?.category ?? 1}>
-        {categories.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
-      </select></label>
-      <label>Descripción del antecedente <textarea className={control} name="description" required
-        maxLength={4000} defaultValue={antecedent?.description} /></label>
-    </>}
-    <label>Procedencia <select name="source" defaultValue={entry?.source ?? (kind === 'blood-type' ? header.bloodTypeSource ?? 1 : 1)}>
-      <option value="1">{sources[0]}</option>
-      {specialist && <option value="2">{sources[1]}</option>}
-    </select></label>
-    {(entry || kind === 'blood-type') && <label>Motivo del cambio
-      <textarea className={control} name="reason" required={Boolean(entry)} maxLength={1000} />
-    </label>}
-    {error && <p role="alert">{error}</p>}
-    <div className="flex gap-3">
-      <button className={control} disabled={busy}>{entry ? 'Guardar corrección' : 'Guardar registro'}</button>
-      <button className={control} type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
-    </div>
-  </form>
+
+  return (
+    <ModalDialog
+      open
+      title={entry ? 'Corregir registro de historia clínica' : 'Editar historia clínica'}
+      description={
+        entry
+          ? 'Registra la corrección manteniendo el historial previo.'
+          : 'Selecciona la sección que deseas actualizar en la historia clínica.'
+      }
+      onClose={onCancel}
+    >
+      <div className="space-y-4">
+        {!entry ? (
+          <div className="vital-tablist" role="tablist" aria-label="Secciones de historia clínica">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === 'blood-type'}
+              className="vital-tab"
+              onClick={() => onSelectKind('blood-type')}
+            >
+              Grupo sanguíneo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === 'allergies'}
+              className="vital-tab"
+              onClick={() => onSelectKind('allergies')}
+            >
+              Agregar alergia
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === 'medical-entries'}
+              className="vital-tab"
+              onClick={() => onSelectKind('medical-entries')}
+            >
+              Agregar antecedente
+            </button>
+          </div>
+        ) : null}
+
+        <form
+          className="space-y-4"
+          aria-label="Formulario de historia clínica"
+          onSubmit={(event) => void save(event)}
+        >
+          {kind === 'blood-type' ? (
+            <FormField id="history-blood-type" label="Grupo sanguíneo">
+              <select
+                id="history-blood-type"
+                name="bloodType"
+                defaultValue={header.bloodType ?? 0}
+                className={INPUT_CLASS}
+              >
+                <option value="0">Sin registrar</option>
+                {bloodTypes.map((label, index) => (
+                  <option key={label} value={index + 1}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          ) : null}
+
+          {kind === 'allergies' ? (
+            <>
+              <FormField id="history-allergen" label="Alérgeno" required>
+                <input
+                  id="history-allergen"
+                  className={INPUT_CLASS}
+                  name="allergen"
+                  required
+                  maxLength={200}
+                  defaultValue={allergy?.allergen}
+                />
+              </FormField>
+              <FormField id="history-reaction" label="Reacción">
+                <textarea
+                  id="history-reaction"
+                  className={INPUT_CLASS}
+                  name="reaction"
+                  rows={3}
+                  maxLength={1000}
+                  defaultValue={allergy?.reaction ?? ''}
+                />
+              </FormField>
+              <FormField id="history-severity" label="Gravedad">
+                <select
+                  id="history-severity"
+                  name="severity"
+                  defaultValue={allergy?.severity ?? 0}
+                  className={INPUT_CLASS}
+                >
+                  <option value="0">Sin especificar</option>
+                  {severities.map((label, index) => (
+                    <option key={label} value={index + 1}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </>
+          ) : null}
+
+          {kind === 'medical-entries' ? (
+            <>
+              <FormField id="history-category" label="Categoría del antecedente" required>
+                <select
+                  id="history-category"
+                  name="category"
+                  defaultValue={editor.defaultCategory ?? antecedent?.category ?? 1}
+                  className={INPUT_CLASS}
+                >
+                  {categories.map((label, index) => (
+                    <option key={label} value={index + 1}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField id="history-description" label="Descripción del antecedente" required>
+                <textarea
+                  id="history-description"
+                  className={INPUT_CLASS}
+                  name="description"
+                  rows={4}
+                  required
+                  maxLength={4000}
+                  defaultValue={antecedent?.description}
+                />
+              </FormField>
+            </>
+          ) : null}
+
+          {needsChangeReason ? (
+            <FormField
+              id="history-change-reason"
+              label="Motivo del cambio"
+              required={Boolean(entry)}
+              hint="Requerido para auditar modificaciones sobre registros existentes."
+            >
+              <textarea
+                id="history-change-reason"
+                className={INPUT_CLASS}
+                name="reason"
+                rows={2}
+                required={Boolean(entry)}
+                maxLength={1000}
+              />
+            </FormField>
+          ) : null}
+
+          {error ? <AlertBanner tone="critical" message={error} /> : null}
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-divider pt-4">
+            <button type="button" className={BTN_SECONDARY} onClick={onCancel} disabled={busy}>
+              Cancelar
+            </button>
+            <button type="submit" className={BTN_PRIMARY} disabled={busy}>
+              {busy ? 'Guardando...' : entry ? 'Guardar corrección' : 'Guardar cambios'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </ModalDialog>
+  )
 }
 
 const eventLabels: Record<string, string> = {
-  ENCOUNTER_STARTED: 'Atención iniciada', ENCOUNTER_FINALIZED: 'Atención finalizada',
-  CLINICAL_NOTE_CLOSED: 'Nota cerrada', CLINICAL_NOTE_ADDENDUM_RECORDED: 'Adenda de nota',
-  PREPARATION_REVIEWED: 'Preparación revisada', PREPARATION_ADDENDUM_RECORDED: 'Adenda de preparación',
-  ALLERGY_RECORDED: 'Alergia registrada', ALLERGY_CORRECTED: 'Alergia corregida',
-  MEDICAL_HISTORY_RECORDED: 'Antecedente registrado', MEDICAL_HISTORY_CORRECTED: 'Antecedente corregido',
-  BLOOD_TYPE_CHANGED: 'Grupo sanguíneo actualizado', INDICATION_RECORDED: 'Indicación registrada',
+  ENCOUNTER_STARTED: 'Atención iniciada',
+  ENCOUNTER_FINALIZED: 'Atención finalizada',
+  CLINICAL_NOTE_CLOSED: 'Nota cerrada',
+  CLINICAL_NOTE_ADDENDUM_RECORDED: 'Adenda de nota',
+  PREPARATION_REVIEWED: 'Preparación revisada',
+  PREPARATION_ADDENDUM_RECORDED: 'Adenda de preparación',
+  ALLERGY_RECORDED: 'Alergia registrada',
+  ALLERGY_CORRECTED: 'Alergia corregida',
+  MEDICAL_HISTORY_RECORDED: 'Antecedente registrado',
+  MEDICAL_HISTORY_CORRECTED: 'Antecedente corregido',
+  BLOOD_TYPE_CHANGED: 'Grupo sanguíneo actualizado',
+  INDICATION_RECORDED: 'Indicación registrada',
 }
-type TimelineEvent = { eventId: string; eventType: string; occurredAtUtc: string; encounterId: string | null }
-type RelatedEvent = { id: string; date: string; description: string; author: string; href: string }
+type TimelineEvent = {
+  eventId: string
+  eventType: string
+  occurredAtUtc: string
+  encounterId: string | null
+}
+type RelatedEvent = { id: string; date: string; description: string; author: string; targetTab: 'estudios' | 'recetas' }
 const documents = createDocumentsClient('')
 const prescriptions = createPrescriptionClient('')
 
 function useRelatedEvents(recordId: string) {
-  const [state, setState] = useState<{ recordId: string; items: RelatedEvent[]; unavailable: string[] }>()
+  const [state, setState] = useState<{
+    recordId: string
+    items: RelatedEvent[]
+    unavailable: string[]
+  }>()
   useEffect(() => {
     let active = true
     async function load() {
       const [studies, recipes] = await Promise.allSettled([
-        documents.listDocuments({ recordId }), prescriptions.listPrescriptions({ recordId }),
+        documents.listDocuments({ recordId }),
+        prescriptions.listPrescriptions({ recordId }),
       ])
       if (!active) return
       const items: RelatedEvent[] = []
       const unavailable: string[] = []
       if (studies.status === 'fulfilled') {
-        for (const item of studies.value.items) items.push({
-          id: 'document:' + item.id, date: item.uploadedAtGmt6, description: 'Estudio cargado · ' + item.title,
-          author: item.uploadedByName, href: '#estudios-pdf',
-        })
-      } else unavailable.push('Estudios')
-      if (recipes.status === 'fulfilled') {
-        for (const item of recipes.value.items) {
-          if (item.issuedAtGmt6) items.push({
-            id: 'issued:' + item.id, date: item.issuedAtGmt6, description: 'Receta emitida · ' + item.folio,
-            author: item.authorName, href: '#recetas',
-          })
-          if (item.cancelledAtGmt6) items.push({
-            id: 'cancelled:' + item.id, date: item.cancelledAtGmt6, description: 'Receta anulada · ' + item.folio,
-            author: item.cancelledByName ?? item.authorName, href: '#recetas',
+        for (const item of studies.value.items) {
+          items.push({
+            id: 'document:' + item.id,
+            date: item.uploadedAtGmt6,
+            description: 'Estudio cargado · ' + item.title,
+            author: item.uploadedByName,
+            targetTab: 'estudios',
           })
         }
-      } else unavailable.push('Recetas')
+      } else {
+        unavailable.push('Estudios')
+      }
+      if (recipes.status === 'fulfilled') {
+        for (const item of recipes.value.items) {
+          if (item.issuedAtGmt6) {
+            items.push({
+              id: 'prescription:' + item.id,
+              date: item.issuedAtGmt6,
+              description: 'Receta emitida · ' + (item.folio ?? item.id),
+              author: item.authorName,
+              targetTab: 'recetas',
+            })
+          }
+        }
+      } else {
+        unavailable.push('Recetas')
+      }
       setState({ recordId, items, unavailable })
     }
     void load()
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [recordId])
   return state?.recordId === recordId ? state : undefined
 }
 
-export function IntegratedTimeline({ recordId }: { recordId: string }) {
-  const [page, setPage] = useState(1)
-  const [upperBoundaries, setUpperBoundaries] = useState<Record<number, number>>({})
-  const timeline = useClinicalRead<ClinicalPage<TimelineEvent>>('clinical-records/' + recordId + '/timeline?page=' + page)
+export function IntegratedTimeline({
+  recordId,
+  onSelectTab,
+}: {
+  recordId: string
+  onSelectTab?: (tab: 'estudios' | 'recetas') => void
+}) {
+  const timeline = useClinicalRead<ClinicalPage<TimelineEvent>>(
+    'clinical-records/' + recordId + '/timeline?page=1&pageSize=30',
+  )
   const related = useRelatedEvents(recordId)
-  const base = '/clinical/records/' + recordId + '/encounters/'
-  const clinical = timeline.data?.items ?? []
-  const hasNext = Boolean(timeline.data && page * timeline.data.pageSize < timeline.data.totalCount)
-  const last = clinical.at(-1)
-  const lower = hasNext && last ? Date.parse(last.occurredAtUtc) : -Infinity
-  const upper = upperBoundaries[page] ?? Infinity
-  const entries: RelatedEvent[] = [
-    ...clinical.map(event => ({
-      id: event.eventType + ':' + event.eventId, date: event.occurredAtUtc,
+  const items = [
+    ...(timeline.data?.items ?? []).map((event) => ({
+      id: event.eventId,
+      date: formatDateTimeGmt6(event.occurredAtUtc),
       description: eventLabels[event.eventType] ?? event.eventType,
-      author: '', href: event.encounterId ? base + event.encounterId : '',
+      author: '',
+      encounterId: event.encounterId,
+      targetTab: undefined as 'estudios' | 'recetas' | undefined,
     })),
-    ...(related?.items ?? []).filter(event => {
-      const time = Date.parse(event.date)
-      return time >= lower && time < upper
-    }),
-  ].sort((first, second) => Date.parse(second.date) - Date.parse(first.date))
-  return <section className="space-y-3 rounded-lg border border-divider p-4" aria-label="Historial cronológico">
-    <h2 className="text-xl font-semibold">Historial cronológico</h2>
-    {!timeline.data && (timeline.error ? <div><p role="alert">{timeline.error}</p>
-      <button className={control} onClick={timeline.reload}>Volver a consultar historial</button></div> :
-      <p role="status">Consultando historial…</p>)}
-    {related?.unavailable.length ? <p role="status">Fuentes no disponibles: {related.unavailable.join(', ')}.</p> : null}
-    {timeline.data && (entries.length ? <ol className="space-y-2">{entries.map(event =>
-      <li key={event.id}>
-        <time dateTime={event.date}>{formatDateTimeGmt6(event.date)}</time>
-        {' · '}{event.description}{event.author ? ' · ' + event.author : ''}
-        {event.href.startsWith('#') ? <a className="ml-3 underline" href={event.href}>Ver recursos</a> :
-          event.href && <Link className="ml-3 underline" to={event.href}>Abrir atención</Link>}
-      </li>)}</ol> : <p>Sin eventos clínicos registrados.</p>)}
-    {timeline.data && timeline.data.totalCount > timeline.data.pageSize && <nav aria-label="Páginas del historial" className="flex gap-2">
-      <button className={control} disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</button>
-      <button className={control} disabled={!hasNext || !last} onClick={() => {
-        setUpperBoundaries(current => ({ ...current, [page + 1]: lower }))
-        setPage(page + 1)
-      }}>Siguiente</button>
-    </nav>}
-  </section>
+    ...(related?.items ?? []).map((item) => ({
+      ...item,
+      encounterId: null,
+    })),
+  ].sort((left, right) => right.date.localeCompare(left.date))
+
+  return (
+    <SectionCard
+      title="Historial cronológico"
+      description="Eventos clínicos, estudios y recetas ordenados del más reciente al más antiguo."
+    >
+      {timeline.error ? (
+        <AlertBanner
+          tone="critical"
+          message={timeline.error}
+          actions={
+            <button type="button" className={BTN_SECONDARY} onClick={timeline.reload}>
+              Reintentar
+            </button>
+          }
+        />
+      ) : null}
+      {related && related.unavailable.length > 0 ? (
+        <AlertBanner
+          tone="warning"
+          message={`Fuentes temporalmente no disponibles: ${related.unavailable.join(', ')}.`}
+        />
+      ) : null}
+      {!timeline.data && !timeline.error ? (
+        <p role="status" className="text-sm text-ink-muted">
+          Consultando historial cronológico…
+        </p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-ink-muted">Sin eventos registrados en este expediente.</p>
+      ) : (
+        <ul className="divide-y divide-divider rounded-md border border-divider bg-surface">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-ink">{item.description}</p>
+                <p className="text-xs text-ink-muted">
+                  {item.date}
+                  {item.author ? ` · ${item.author}` : ''}
+                </p>
+              </div>
+              {item.encounterId ? (
+                <Link
+                  to={`/clinical/records/${recordId}/encounters/${item.encounterId}`}
+                  className={BTN_GHOST}
+                >
+                  Ver atención
+                </Link>
+              ) : item.targetTab && onSelectTab ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(item.targetTab!)}
+                  className={BTN_GHOST}
+                >
+                  {item.targetTab === 'estudios' ? 'Ver estudios' : 'Ver recetas'}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  )
 }

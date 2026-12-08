@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ShieldIcon } from '../design-system/Icons.tsx'
+import { ChartBarIcon, ClinicIcon, ShieldIcon } from '../design-system/Icons.tsx'
 import { AppShell } from './AppShell.tsx'
 
 export function PlatformLayout({ children }: { children: ReactNode }) {
@@ -10,8 +10,8 @@ export function PlatformLayout({ children }: { children: ReactNode }) {
       contextBadge="Plataforma"
       subtitle="Gobernanza global de clínicas y planes (sin acceso clínico)"
       navItems={[
-        { to: '/platform/clinics', label: 'Clínicas y planes' },
-        { to: '/platform/bi', label: 'Indicadores BI' },
+        { to: '/platform/clinics', label: 'Clínicas y planes', icon: <ClinicIcon className="h-4 w-4" /> },
+        { to: '/platform/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
       ]}
     >
       {children}

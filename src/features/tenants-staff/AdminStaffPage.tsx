@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
+import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { RxIcon } from '../../design-system/Icons.tsx'
@@ -316,63 +317,45 @@ export function AdminStaffPage() {
         <div>
           <p className="text-xs font-medium text-clinical">Administración de personal</p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Personal, roles y vínculos auxiliares
+            Personal, roles y vínculos
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Administración de cuentas, perfiles y permisos dentro de {currentTenant.name}.
+            Administración de cuentas, facultades y vínculos dentro de {currentTenant.name}.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-ink">
+              {activeCount} de {quotaMax} cuentas activas
+            </span>
+            <span className="text-ink-muted">·</span>
+            <StatusBadge
+              tone={quotaReached ? 'warning' : 'positive'}
+              label={quotaReached ? 'Sin plazas disponibles' : `${Math.max(0, quotaMax - activeCount)} disponibles`}
+            />
+            {!integratedProfile ? (
+              <span className="text-ink-muted">({currentTenant.plan.name})</span>
+            ) : null}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">
+            {quotaReached
+              ? 'Cuota alcanzada: desactiva una cuenta o solicita ampliación al Administrador de Plataforma.'
+              : 'Las cuentas desactivadas conservan su historial clínico previo y liberan cupo para nuevas altas.'}
           </p>
         </div>
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-clinical px-4 py-2.5 text-sm font-semibold text-white hover:bg-clinical-hover"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-clinical px-4 py-2.5 text-sm font-semibold text-white hover:bg-clinical-hover"
         >
           Agregar integrante
         </button>
       </div>
 
-      <section
-        aria-label="Ocupación de cuota del plan"
-        className={`rounded-lg border p-4 ${
-          quotaReached ? 'border-amber-300 bg-warning-bg' : 'border-divider bg-surface'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-ink">
-              Ocupación de cuentas activas: {activeCount} de {quotaMax} ({currentTenant.plan.name})
-            </p>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {quotaReached
-                ? 'Cuota alcanzada: desactiva una cuenta o solicita ampliación al Administrador de Plataforma.'
-                : 'Las cuentas desactivadas conservan su historial clínico previo y liberan cupo para nuevas altas.'}
-            </p>
-          </div>
-          <StatusBadge
-            tone={quotaReached ? 'warning' : 'positive'}
-            label={quotaReached ? 'Cuota completa' : `${quotaMax - activeCount} disponibles`}
-          />
-        </div>
-      </section>
-
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       <section className="rounded-lg border border-divider bg-surface p-4">

@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
+import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
 import { formatDateGmt6, formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
@@ -278,23 +279,11 @@ export function PlatformClinicsPage() {
       </section>
 
       {bannerMessage ? (
-        <div
-          role={bannerMessage.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            bannerMessage.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{bannerMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setBannerMessage(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={bannerMessage.tone}
+          message={bannerMessage.text}
+          onDismiss={() => setBannerMessage(null)}
+        />
       ) : null}
 
       <section className="rounded-lg border border-divider bg-surface p-4">

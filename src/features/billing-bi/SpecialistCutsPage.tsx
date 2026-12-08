@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  AlertBanner,
+  BTN_SECONDARY,
+  INPUT_CLASS,
+  PageHeader,
+} from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
@@ -310,84 +316,64 @@ export function SpecialistCutsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium text-clinical">
-            Confirmación de corte
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Mis cortes por periodo
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Revisa únicamente los cortes dirigidos a tu cuenta ({currentUser.fullName}). Confirmar valida el registro económico administrativo, sin implicar conciliación bancaria ni custodia de efectivo.
-          </p>
-        </div>
-
-        <div>
-          <label htmlFor="cuts-status-filter" className="block text-xs font-semibold text-ink">
-            Filtrar estado
-          </label>
-          <select
-            id="cuts-status-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | SpecialistCutStatus)}
-            className="mt-1 rounded-md border px-3 py-2 text-sm"
-          >
-            <option value="ALL">Todos ({allCutsForUser.length})</option>
-            <option value="PREPARADO">Pendientes (PREPARADO)</option>
-            <option value="OBSERVADO">Observados (OBSERVADO)</option>
-            <option value="CONFIRMADO">Confirmados (CONFIRMADO)</option>
-          </select>
-        </div>
-      </div>
-
-      {isLive ? (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={liveLoading || submitting}
-            onClick={() => void reloadLiveCuts()}
-            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
-          >
-            Recargar cortes
-          </button>
-        </div>
-      ) : null}
+      <PageHeader
+        eyebrow="Confirmación de corte"
+        title="Mis cortes por periodo"
+        description={`Revisa únicamente los cortes dirigidos a tu cuenta (${currentUser.fullName}). Confirmar valida el registro económico administrativo, sin implicar conciliación bancaria ni custodia de efectivo.`}
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor="cuts-status-filter" className="block text-xs font-semibold text-ink">
+                Filtrar estado
+              </label>
+              <select
+                id="cuts-status-filter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | SpecialistCutStatus)}
+                className={INPUT_CLASS}
+              >
+                <option value="ALL">Todos ({allCutsForUser.length})</option>
+                <option value="PREPARADO">Pendientes de confirmar</option>
+                <option value="OBSERVADO">Observados</option>
+                <option value="CONFIRMADO">Confirmados</option>
+              </select>
+            </div>
+            {isLive ? (
+              <button
+                type="button"
+                disabled={liveLoading || submitting}
+                onClick={() => void reloadLiveCuts()}
+                className={BTN_SECONDARY}
+              >
+                Recargar cortes
+              </button>
+            ) : null}
+          </div>
+        }
+      />
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       {isLive && activeLiveSnapshot?.error ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-md border border-red-300 bg-critical-bg px-4 py-3 text-sm text-critical-ink"
-        >
-          <span>{activeLiveSnapshot.error}</span>
-          <button
-            type="button"
-            onClick={() => void reloadLiveCuts()}
-            className="inline-flex min-h-10 items-center rounded border border-red-400 bg-white px-3 py-1 text-xs font-semibold text-critical-ink"
-          >
-            Reintentar
-          </button>
-        </div>
+        <AlertBanner
+          tone="critical"
+          message={activeLiveSnapshot.error}
+          actions={
+            <button
+              type="button"
+              onClick={() => void reloadLiveCuts()}
+              className={BTN_SECONDARY}
+            >
+              Reintentar
+            </button>
+          }
+        />
       ) : null}
 
       {liveLoading ? (

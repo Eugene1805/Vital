@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { LockIcon, RxIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
@@ -638,23 +639,11 @@ function EncounterWorkspaceInner({
       </div>
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       {!existingEncounter ? (

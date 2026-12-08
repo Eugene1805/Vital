@@ -80,6 +80,15 @@ export interface AgendaClinicScheduleDto {
   updatedAtGmt6: string | null
 }
 
+export interface AgendaClinicClosureDto {
+  id: string
+  tenantId: string
+  dateGmt6: string
+  reason: string
+  updatedAtGmt6: string
+  updatedByName: string
+}
+
 export interface AgendaScheduleExceptionDto {
   id: string
   specialistId: string
@@ -123,7 +132,7 @@ export interface AgendaSpecialistAvailabilityDto {
   specialistId: string
   dateGmt6: string
   durationMinutes: number
-  source: 'EXCEPTION' | 'SPECIALIST_SCHEDULE' | 'CLINIC_FALLBACK' | 'UNCONFIGURED'
+  source: 'EXCEPTION' | 'SPECIALIST_SCHEDULE' | 'CLINIC_FALLBACK' | 'UNCONFIGURED' | 'CLINIC_CLOSURE'
   isUnavailable: boolean
   reason: string | null
   workingBlocks: ScheduleTimeSlot[]
@@ -544,6 +553,28 @@ export function createAgendaClient(baseUrl: string) {
       return requestWithAutoRefresh<AgendaClinicScheduleDto>('/v1/schedules/clinic', {
         method: 'PUT',
         body: JSON.stringify({ slots }),
+      })
+    },
+
+    listClinicClosures(): Promise<AgendaClinicClosureDto[]> {
+      return requestWithAutoRefresh<AgendaClinicClosureDto[]>('/v1/schedules/clinic/closures', {
+        method: 'GET',
+      })
+    },
+
+    createClinicClosure(payload: {
+      dateGmt6: string
+      reason: string
+    }): Promise<AgendaClinicClosureDto> {
+      return requestWithAutoRefresh<AgendaClinicClosureDto>('/v1/schedules/clinic/closures', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    },
+
+    deleteClinicClosure(closureId: string): Promise<void> {
+      return requestWithAutoRefresh<void>(`/v1/schedules/clinic/closures/${closureId}`, {
+        method: 'DELETE',
       })
     },
 

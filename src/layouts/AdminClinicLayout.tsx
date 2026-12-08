@@ -1,5 +1,13 @@
 import type { ReactNode } from 'react'
-import { UsersIcon } from '../design-system/Icons.tsx'
+import {
+  CalendarIcon,
+  ChartBarIcon,
+  ClockIcon,
+  HomeIcon,
+  KeyIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../design-system/Icons.tsx'
 import { useMockStore } from '../mocks/useMockStore.ts'
 import { AppShell } from './AppShell.tsx'
 import { integratedProfile } from '../services/integratedProfile.ts'
@@ -10,21 +18,21 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
   const navItems =
     currentUser?.role === 'ADMIN_CLINICA'
       ? [
-          { to: '/admin/patients', label: 'Pacientes' },
-          { to: '/admin/appointments', label: 'Agenda' },
-          { to: '/admin/schedules', label: 'Horarios' },
-          { to: '/admin/exceptional-access', label: 'Accesos excepcionales' },
-          { to: '/admin/staff', label: 'Personal y roles' },
-          { to: '/admin/billing', label: 'Cobranza y cortes' },
-          { to: '/admin/bi', label: 'Indicadores BI' },
-          { to: '/admin/plan', label: integratedProfile ? 'Cuota de personal' : 'Plan y vigencia' },
+          { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
+          { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
+          { to: '/admin/schedules', label: 'Horarios', icon: <ClockIcon className="h-4 w-4" /> },
+          { to: '/admin/exceptional-access', label: 'Accesos excepcionales', icon: <KeyIcon className="h-4 w-4" /> },
+          { to: '/admin/staff', label: 'Personal', icon: <UsersIcon className="h-4 w-4" /> },
+          { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
+          { to: '/admin/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
+          ...(!integratedProfile ? [{ to: '/admin/plan', label: 'Plan y vigencia' }] : []),
         ]
       : [
-          { to: '/admin/patients', label: 'Pacientes' },
-          { to: '/admin/appointments', label: 'Agenda' },
-          { to: '/admin/exceptional-access', label: 'Acceso excepcional' },
-          { to: '/admin/billing', label: 'Cobranza y cortes' },
-          { to: '/admin/workspace', label: 'Mi ámbito' },
+          { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
+          { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
+          { to: '/admin/exceptional-access', label: 'Acceso excepcional', icon: <KeyIcon className="h-4 w-4" /> },
+          { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
+          { to: '/admin/workspace', label: 'Mi ámbito', icon: <HomeIcon className="h-4 w-4" /> },
         ]
 
   return (

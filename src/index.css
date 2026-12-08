@@ -109,6 +109,8 @@
   }
 
   dialog:modal {
+    position: fixed;
+    inset: 0;
     overscroll-behavior: contain;
     margin: auto;
     max-inline-size: min(42rem, calc(100vw - 1.5rem));

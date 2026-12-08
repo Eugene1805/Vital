@@ -203,7 +203,7 @@ export function PlatformBiPage() {
       <div className="border-b border-divider pb-5">
         <p className="text-xs font-medium text-clinical">Resumen ejecutivo</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Indicadores globales
+          Indicadores de la plataforma
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
           Cifras consolidadas de clínicas, ocupación de planes, agenda y documentos sin datos clínicos individuales.

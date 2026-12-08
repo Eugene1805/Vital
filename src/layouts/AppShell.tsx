@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router'
-import { CloseIcon, LogoutIcon, MenuIcon } from '../design-system/Icons.tsx'
+import { CloseIcon, KeyIcon, LogoutIcon, MenuIcon, UserIcon } from '../design-system/Icons.tsx'
 import { ModalDialog } from '../design-system/ModalDialog.tsx'
 import { ROLE_LABELS } from '../guards/policy.ts'
 import { useMockStore } from '../mocks/useMockStore.ts'
@@ -10,6 +10,7 @@ import { integratedProfile } from '../services/integratedProfile.ts'
 export interface NavItem {
   to: string
   label: string
+  icon?: ReactNode
 }
 
 interface AppShellProps {
@@ -22,12 +23,18 @@ interface AppShellProps {
 }
 
 const HEADER_THEME: Record<AppShellProps['accent'], string> = {
-  platform: 'bg-platform text-white border-b border-blue-950',
-  admin: 'bg-admin-bar text-white border-b border-slate-900',
-  clinical: 'bg-clinical text-white border-b border-teal-900',
+  platform: 'bg-platform text-white',
+  admin: 'bg-admin-bar text-white',
+  clinical: 'bg-clinical text-white',
 }
 
-const ACTIVE_LINK_THEME: Record<AppShellProps['accent'], string> = {
+const SUBNAV_ACTIVE_THEME: Record<AppShellProps['accent'], string> = {
+  platform: 'border-b-2 border-platform bg-blue-50/70 text-platform font-semibold',
+  admin: 'border-b-2 border-admin-bar bg-slate-100 text-ink font-semibold',
+  clinical: 'border-b-2 border-clinical bg-teal-50/70 text-clinical font-semibold',
+}
+
+const MOBILE_ACTIVE_THEME: Record<AppShellProps['accent'], string> = {
   platform: 'bg-white text-platform font-semibold',
   admin: 'bg-white text-admin-bar font-semibold',
   clinical: 'bg-white text-clinical font-semibold',
@@ -45,7 +52,27 @@ export function AppShell({
   const { currentUser, authMode, logout, changeOwnPassword } = useMockStore()
   const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+
+  useEffect(() => {
+    if (!profileMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [profileMenuOpen])
   const [dismissedTempPrompt, setDismissedTempPrompt] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -102,132 +129,201 @@ export function AppShell({
         Saltar al contenido principal
       </a>
 
-      <header className={`header-dark ${HEADER_THEME[accent]}`}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/15 text-white">
-              {brandIcon}
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-lg font-bold tracking-tight">Vital</span>
-                <span className="rounded border border-white/30 bg-white/10 px-2 py-0.5 text-xs font-semibold">
-                  {contextBadge}
+      <header className="shadow-2xs">
+        <div className={`header-dark ${HEADER_THEME[accent]}`}>
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white shadow-2xs">
+                  {brandIcon}
                 </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="font-display text-xl font-bold tracking-tight">Vital</span>
+                    <span className="hidden h-4 w-px bg-white/25 sm:inline-block" aria-hidden="true" />
+                    <span className="rounded-md border border-white/25 bg-white/12 px-2.5 py-0.5 text-xs font-semibold">
+                      {contextBadge}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 break-words text-xs font-medium text-white/90 sm:text-sm">
+                    {subtitle}
+                  </p>
+                </div>
               </div>
-              <p className="truncate text-xs text-white/90">{subtitle}</p>
-            </div>
-          </div>
 
-          <nav aria-label="Navegación principal" className="hidden flex-wrap items-center gap-1.5 md:flex">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2.5 py-2 text-xs transition-colors lg:text-sm ${
-                    isActive
-                      ? ACTIVE_LINK_THEME[accent]
-                      : 'text-white/95 hover:bg-white/15'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
+              <div ref={profileMenuRef} className="relative hidden shrink-0 md:block">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((prev) => !prev)}
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Menú de cuenta"
+                  className="inline-flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-white/12"
+                >
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white">
+                    <UserIcon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold leading-tight text-white">
+                      {currentUser?.fullName}
+                    </p>
+                    <p className="text-xs text-white/80">
+                      {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+                    </p>
+                  </div>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                    className={`shrink-0 text-white/80 transition-transform ${profileMenuOpen ? 'rotate-180' : ''}`}
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
 
-          <div className="hidden shrink-0 items-center gap-3 md:flex">
-            <div className="text-right">
-              <p className="text-sm font-semibold leading-tight">{currentUser?.fullName}</p>
-              <p className="text-xs text-white/85">
-                {currentUser ? ROLE_LABELS[currentUser.role] : ''}
-              </p>
-            </div>
-            {authMode === 'identity' ? (
+                {profileMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Opciones de cuenta"
+                    className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-divider bg-surface py-1.5 text-ink shadow-lg"
+                  >
+                    <div className="border-b border-divider px-4 py-2.5">
+                      <p className="truncate text-sm font-bold text-ink">{currentUser?.fullName}</p>
+                      <p className="truncate text-xs text-ink-muted">
+                        {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+                      </p>
+                    </div>
+                    {authMode === 'identity' ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false)
+                          setPasswordError(null)
+                          setPasswordModalOpen(true)
+                        }}
+                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-slate-50"
+                      >
+                        <KeyIcon className="h-4 w-4 text-ink-muted" />
+                        <span>
+                          {currentUser?.mustChangePassword
+                            ? 'Cambiar clave temporal'
+                            : 'Cambiar contraseña'}
+                        </span>
+                      </button>
+                    ) : null}
+                    <div className="my-1 border-t border-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false)
+                        void handleLogout()
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-semibold text-critical-ink transition-colors hover:bg-critical-bg"
+                    >
+                      <LogoutIcon className="h-4 w-4" />
+                      <span>Cerrar sesión</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
               <button
                 type="button"
-                onClick={() => {
-                  setPasswordError(null)
-                  setPasswordModalOpen(true)
-                }}
-                className="inline-flex min-h-11 items-center rounded-md border border-white/35 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-primary-nav"
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-white/35 bg-white/10 px-3 py-2 text-sm font-semibold text-white md:hidden"
               >
-                {currentUser?.mustChangePassword ? 'Cambiar clave temporal' : 'Cambiar contraseña'}
+                {mobileMenuOpen ? <CloseIcon className="h-4 w-4" /> : <MenuIcon className="h-4 w-4" />}
+                <span>Menú</span>
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/35 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white hover:bg-white/20"
-            >
-              <LogoutIcon className="h-4 w-4" />
-              <span>Cerrar sesión</span>
-            </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-primary-nav"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/35 bg-white/10 px-3 py-2 text-sm font-semibold text-white md:hidden"
-          >
-            {mobileMenuOpen ? <CloseIcon className="h-4 w-4" /> : <MenuIcon className="h-4 w-4" />}
-            <span>Menú</span>
-          </button>
+          {mobileMenuOpen ? (
+            <div id="mobile-primary-nav" className="border-t border-white/20 px-4 py-3 md:hidden">
+              <div className="mb-3 border-b border-white/15 pb-3">
+                <p className="text-sm font-semibold">{currentUser?.fullName}</p>
+                <p className="text-xs text-white/85">
+                  {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+                </p>
+              </div>
+              <nav aria-label="Navegación móvil" className="flex flex-col gap-2">
+                {navItems.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `inline-flex min-h-11 items-center gap-2 rounded-md px-3.5 py-2 text-sm ${
+                        isActive ? MOBILE_ACTIVE_THEME[accent] : 'bg-white/10 text-white'
+                      }`
+                    }
+                  >
+                    {item.icon ? <span className="shrink-0">{item.icon}</span> : null}
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+                {authMode === 'identity' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      setPasswordError(null)
+                      setPasswordModalOpen(true)
+                    }}
+                    className="inline-flex min-h-11 items-center rounded-md border border-white/35 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white"
+                  >
+                    {currentUser?.mustChangePassword ? 'Cambiar clave temporal' : 'Cambiar contraseña'}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/35 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white"
+                >
+                  <LogoutIcon className="h-4 w-4" />
+                  <span>Cerrar sesión</span>
+                </button>
+              </nav>
+            </div>
+          ) : null}
         </div>
 
-        {mobileMenuOpen ? (
-          <div id="mobile-primary-nav" className="border-t border-white/20 px-4 py-3 md:hidden">
-            <div className="mb-3 border-b border-white/15 pb-3">
-              <p className="text-sm font-semibold">{currentUser?.fullName}</p>
-              <p className="text-xs text-white/85">
-                {currentUser ? ROLE_LABELS[currentUser.role] : ''}
-              </p>
-            </div>
-            <nav aria-label="Navegación móvil" className="flex flex-col gap-2">
+        <div className="hidden border-b border-divider bg-surface md:block">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <nav
+              aria-label="Navegación principal"
+              className="flex items-center gap-1 overflow-x-auto"
+            >
               {navItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
-                    `inline-flex min-h-11 items-center rounded-md px-3.5 py-2 text-sm ${
-                      isActive ? ACTIVE_LINK_THEME[accent] : 'bg-white/10 text-white'
+                    `inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-4 py-3 text-sm transition-colors ${
+                      isActive
+                        ? SUBNAV_ACTIVE_THEME[accent]
+                        : 'border-b-2 border-transparent text-ink-muted hover:bg-slate-50 hover:text-ink'
                     }`
                   }
                 >
-                  {item.label}
+                  {item.icon ? <span className="shrink-0 opacity-85">{item.icon}</span> : null}
+                  <span>{item.label}</span>
                 </NavLink>
               ))}
-              {authMode === 'identity' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false)
-                    setPasswordError(null)
-                    setPasswordModalOpen(true)
-                  }}
-                  className="inline-flex min-h-11 items-center rounded-md border border-white/35 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white"
-                >
-                  {currentUser?.mustChangePassword ? 'Cambiar clave temporal' : 'Cambiar contraseña'}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/35 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white"
-              >
-                <LogoutIcon className="h-4 w-4" />
-                <span>Cerrar sesión</span>
-              </button>
             </nav>
           </div>
-        ) : null}
+        </div>
       </header>
 
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pt-10 pb-10 sm:px-6 lg:px-8">
         {passwordSuccess ? (
           <div
             role="status"
@@ -317,7 +413,10 @@ export function AppShell({
       <footer className="border-t border-divider bg-surface px-4 py-3 text-xs text-ink-muted sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <span>Vital · Sistema de gestión clínica</span>
-          <span>Operación aislada por clínica</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+            <span>Operación aislada por clínica</span>
+          </span>
         </div>
       </footer>
     </div>

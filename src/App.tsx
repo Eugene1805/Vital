@@ -178,9 +178,13 @@ function App() {
             path="/admin/plan"
             element={
               <RouteGuard scope="CLINIC_ADMIN">
-                <AdminClinicLayout>
-                  <AdminPlanPage />
-                </AdminClinicLayout>
+                {integratedProfile ? (
+                  <Navigate to="/admin/staff" replace />
+                ) : (
+                  <AdminClinicLayout>
+                    <AdminPlanPage />
+                  </AdminClinicLayout>
+                )}
               </RouteGuard>
             }
           />

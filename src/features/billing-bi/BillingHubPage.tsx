@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
+import {
+  AlertBanner,
+  BTN_SECONDARY,
+  PageHeader,
+} from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
@@ -23,6 +28,7 @@ import {
   isInAuxiliaryOrdinaryScope,
 } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { listBillableEncounters, type BillableEncounterItem } from '../../services/clinicalClient.ts'
 import { integratedProfile } from '../../services/integratedProfile.ts'
 import { useLinkedSpecialists } from '../workspaces/useLinkedSpecialists.ts'
 import {
@@ -238,6 +244,18 @@ export function BillingHubPage() {
     integratedProfile && currentUser?.role === 'AUXILIAR' ? currentUser.id : undefined, currentTenant?.id,
   )
   const [encounterReference, setEncounterReference] = useState('')
+  const [billableEncounters, setBillableEncounters] = useState<BillableEncounterItem[]>([])
+
+  useEffect(() => {
+    if (!integratedProfile) return
+    const controller = new AbortController()
+    listBillableEncounters({ page: 1, pageSize: 50 }, controller.signal)
+      .then((res) => setBillableEncounters(res.items))
+      .catch(() => {
+        if (!controller.signal.aborted) setBillableEncounters([])
+      })
+    return () => controller.abort()
+  }, [liveSnapshot])
   const liveScopeKey =
     isLive && currentTenant && currentUser ? `${currentTenant.id}:${currentUser.id}` : ''
 
@@ -930,65 +948,46 @@ export function BillingHubPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-divider pb-5">
-        <p className="text-xs font-medium text-clinical">
-          Administración económica
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Cargos, cobros completos y cortes
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Operación económica administrativa con separación del expediente clínico. Solo cobros completos (efectivo, tarjeta, transferencia) sobre atención finalizada y hoja revisada.
-        </p>
-      </div>
-
-      {isLive ? (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={liveLoading || submitting}
-            onClick={() => void reloadLiveBilling()}
-            className="inline-flex min-h-9 items-center rounded border border-teal-400 bg-white px-3 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
-          >
-            Recargar datos
-          </button>
-        </div>
-      ) : null}
+      <PageHeader
+        eyebrow="Administración económica"
+        title="Cargos, cobros completos y cortes"
+        description="Operación económica administrativa con separación del expediente clínico. Solo cobros completos (efectivo, tarjeta, transferencia) sobre atención finalizada y hoja revisada."
+        actions={
+          isLive ? (
+            <button
+              type="button"
+              disabled={liveLoading || submitting}
+              onClick={() => void reloadLiveBilling()}
+              className={BTN_SECONDARY}
+            >
+              Recargar datos
+            </button>
+          ) : undefined
+        }
+      />
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       {isLive && activeLiveSnapshot?.error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-critical-bg px-4 py-3 text-sm text-critical-ink"
-        >
-          <span>{activeLiveSnapshot.error}</span>
-          <button
-            type="button"
-            onClick={() => void reloadLiveBilling()}
-            className="inline-flex min-h-10 items-center rounded border border-red-400 bg-white px-3 py-1 text-xs font-semibold text-critical-ink"
-          >
-            Reintentar
-          </button>
-        </div>
+        <AlertBanner
+          tone="critical"
+          message={activeLiveSnapshot.error}
+          actions={
+            <button
+              type="button"
+              onClick={() => void reloadLiveBilling()}
+              className={BTN_SECONDARY}
+            >
+              Reintentar
+            </button>
+          }
+        />
       ) : null}
 
       {liveLoading ? (
@@ -1047,20 +1046,85 @@ export function BillingHubPage() {
                 </p>
               </div>
 
-              {integratedProfile && <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
-                event.preventDefault()
-                const id = encounterReference.trim().toLowerCase()
-                openManageChargesLive(id, liveSheets.find(sheet => sheet.encounterId === id) ?? null)
-              }}>
-                <label className="text-sm font-semibold">Referencia de atención
-                  <input className="block rounded-md border px-3 py-2 font-mono" value={encounterReference}
-                    required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-                    onChange={event => setEncounterReference(event.target.value)} />
-                </label>
-                <button className="rounded-md border px-3 py-2" disabled={submitting || !catalogOptions.length}>
-                  Abrir hoja de cargos
-                </button>
-              </form>}
+              {integratedProfile ? (
+                (() => {
+                  const pendingBillable = billableEncounters.filter(
+                    (enc) =>
+                      !liveSheets.some(
+                        (s) => s.encounterId.toLowerCase() === enc.encounterId.toLowerCase(),
+                      ),
+                  )
+                  const selectedId = pendingBillable.some(
+                    (enc) => enc.encounterId === encounterReference,
+                  )
+                    ? encounterReference
+                    : (pendingBillable[0]?.encounterId ?? '')
+
+                  return (
+                    <form
+                      className="space-y-3 rounded-lg border border-divider bg-slate-50 p-4"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!selectedId) return
+                        openManageChargesLive(
+                          selectedId,
+                          liveSheets.find((sheet) => sheet.encounterId === selectedId) ?? null,
+                        )
+                      }}
+                    >
+                      <div>
+                        <h3 className="text-sm font-bold text-ink">Abrir hoja de cargos nueva</h3>
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          Selecciona una atención clínica finalizada dentro de tu ámbito autorizado
+                          para inicializar su hoja de cargos.
+                        </p>
+                      </div>
+                      {pendingBillable.length > 0 ? (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                          <div className="flex-1">
+                            <label
+                              htmlFor="billing-encounter-ref"
+                              className="block text-xs font-semibold text-ink"
+                            >
+                              Atención finalizada{' '}
+                              <span className="text-critical-ink" aria-hidden="true">
+                                *
+                              </span>
+                            </label>
+                            <select
+                              id="billing-encounter-ref"
+                              className="mt-1 block w-full rounded-md border border-input-border bg-surface px-3 py-2 text-sm text-ink"
+                              value={selectedId}
+                              required
+                              onChange={(event) => setEncounterReference(event.target.value)}
+                            >
+                              {pendingBillable.map((enc) => (
+                                <option key={enc.encounterId} value={enc.encounterId}>
+                                  {enc.patientFullName} ({enc.patientCode}) ·{' '}
+                                  {formatDateTimeGmt6(enc.finalizedAtUtc ?? enc.startedAtUtc)} ·{' '}
+                                  {specialistName(enc.specialistAccountId)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <button
+                            type="submit"
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
+                            disabled={submitting || !catalogOptions.length || !selectedId}
+                          >
+                            Abrir hoja de cargos
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-ink-muted">
+                          Todas las atenciones finalizadas en tu ámbito ya cuentan con hoja de
+                          cargos, o aún no hay atenciones finalizadas pendientes de cobro.
+                        </p>
+                      )}
+                    </form>
+                  )
+                })()
+              ) : null}
 
               {isLive && seededEncountersWithoutSheet.length > 0 ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-divider bg-slate-50 p-4 text-xs sm:flex-row sm:items-end">
@@ -1484,7 +1548,7 @@ export function BillingHubPage() {
                     Cortes por especialista
                   </h2>
                   <p className="text-xs text-ink-muted">
-                    Reúne cobros disponibles por periodo evitando doble contabilización y atiende discrepancias devueltas en estado OBSERVADO.
+                    Un corte agrupa los cobros cobrados de un especialista en un periodo para su revisión (Preparado → Confirmado por el especialista, u Observado si requiere ajuste). Cada cobro solo puede incluirse en un corte.
                   </p>
                 </div>
                 <button

@@ -230,9 +230,9 @@ export function ClinicBiPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-divider pb-5">
-        <p className="text-xs font-medium text-clinical">Resumen operativo</p>
+        <p className="text-xs font-medium text-clinical">Resumen operativo · {currentTenant.name}</p>
         <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Indicadores de {currentTenant.name}
+          Indicadores de la clínica
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
           Indicadores de agenda, consultas realizadas, cobros y cortes de esta clínica sin exponer notas médicas.

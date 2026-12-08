@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react'
-import { ClinicIcon } from '../design-system/Icons.tsx'
+import {
+  CalendarIcon,
+  ChartBarIcon,
+  ClinicIcon,
+  ClockIcon,
+  FileTextIcon,
+  FolderIcon,
+} from '../design-system/Icons.tsx'
 import { useMockStore } from '../mocks/useMockStore.ts'
 import { integratedProfile } from '../services/integratedProfile.ts'
 import { AppShell } from './AppShell.tsx'
@@ -12,16 +19,17 @@ export function ClinicalLayout({ children }: { children: ReactNode }) {
     : 'Espacio Clínico'
 
   const navItems = [
-    { to: '/clinical/records', label: 'Mis expedientes' },
-    { to: '/clinical/open-notes', label: 'Notas abiertas' },
-    ...(integratedProfile ? [{ to: '/clinical/appointments', label: 'Mi agenda' }] : []),
-    { to: '/clinical/schedule', label: 'Mi horario' },
-    { to: '/clinical/my-cuts', label: 'Mis cortes' },
-    ...(!integratedProfile ? [{ to: '/clinical/workspace', label: 'Espacio clínico' }] : []),
+    ...(integratedProfile
+      ? [{ to: '/clinical/appointments', label: 'Mi agenda', icon: <CalendarIcon className="h-4 w-4" /> }]
+      : []),
+    { to: '/clinical/records', label: 'Mis expedientes', icon: <FolderIcon className="h-4 w-4" /> },
+    { to: '/clinical/open-notes', label: 'Notas abiertas', icon: <FileTextIcon className="h-4 w-4" /> },
+    { to: '/clinical/schedule', label: 'Mi disponibilidad', icon: <ClockIcon className="h-4 w-4" /> },
+    { to: '/clinical/my-cuts', label: 'Mis cortes', icon: <ChartBarIcon className="h-4 w-4" /> },
+    ...(!integratedProfile
+      ? [{ to: '/clinical/workspace', label: 'Espacio clínico', icon: <ClinicIcon className="h-4 w-4" /> }]
+      : []),
   ]
-  if (currentUser?.permissions.canRegisterPatients) {
-    navItems.push({ to: '/admin/patients/new', label: 'Registrar paciente' })
-  }
 
   return (
     <AppShell

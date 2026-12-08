@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
+import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
 import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
 import { KeyIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
@@ -202,23 +203,11 @@ export function ExceptionalAccessPage() {
       </div>
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       <section className="rounded-lg border border-divider bg-surface p-4">

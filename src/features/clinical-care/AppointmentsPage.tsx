@@ -2,6 +2,13 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  ConfirmDialog,
+  INPUT_CLASS,
+} from '../../design-system/FormPrimitives.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
@@ -30,17 +37,48 @@ import {
 
 function aptStatusTone(status: AppointmentStatus): BadgeTone {
   switch (status) {
-    case 'CONFIRMADA':
-    case 'COMPLETADA':
-      return 'positive'
     case 'PROGRAMADA':
+      return 'scheduled'
+    case 'CONFIRMADA':
+      return 'confirmed'
     case 'EN_CURSO':
       return 'info'
+    case 'COMPLETADA':
+      return 'positive'
     case 'NO_ASISTIO':
       return 'warning'
     case 'CANCELADA':
       return 'critical'
   }
+}
+
+const HISTORY_EVENT_LABELS: Record<string, string> = {
+  CREATED: 'Cita programada',
+  RESCHEDULED: 'Cita reprogramada',
+  STATUS_CHANGED: 'Cambio de estado',
+}
+
+function formatHistoryNote(note: string | null | undefined): string {
+  if (!note) return ''
+  return note.replace(/\s*\(CU-\d+\)\.?/gi, '').trim()
+}
+
+const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
+  PROGRAMADA: 'Programada',
+  CONFIRMADA: 'Confirmada',
+  EN_CURSO: 'En curso',
+  COMPLETADA: 'Completada',
+  CANCELADA: 'Cancelada',
+  NO_ASISTIO: 'Inasistencia',
+}
+
+const APPOINTMENT_ACTION_LABELS: Record<AppointmentStatus, string> = {
+  PROGRAMADA: 'Programar',
+  CONFIRMADA: 'Confirmar cita',
+  EN_CURSO: 'Marcar en curso',
+  COMPLETADA: 'Completar cita',
+  CANCELADA: 'Cancelar cita',
+  NO_ASISTIO: 'Marcar inasistencia',
 }
 
 function nextMondayGmt6(): string {
@@ -105,13 +143,15 @@ function AvailabilityHelperBox({
   if (!availability) return null
 
   const sourceLabel =
-    availability.source === 'EXCEPTION'
-      ? 'Excepción puntual'
-      : availability.source === 'SPECIALIST_SCHEDULE'
-        ? 'Horario propio'
-        : availability.source === 'CLINIC_FALLBACK'
-          ? 'Respaldo de clínica'
-          : 'Sin horario configurado'
+    availability.source === 'CLINIC_CLOSURE'
+      ? 'Cierre general de clínica'
+      : availability.source === 'EXCEPTION'
+        ? 'Excepción puntual'
+        : availability.source === 'SPECIALIST_SCHEDULE'
+          ? 'Horario propio'
+          : availability.source === 'CLINIC_FALLBACK'
+            ? 'Horario de la clínica'
+            : 'Sin horario configurado'
 
   return (
     <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
@@ -211,7 +251,10 @@ export function AppointmentsPage() {
     entries: Record<string, AgendaPatientIdentity | null>
   }>()
   const patientCache = useRef<{ scope: string; entries: Map<string, AgendaPatientIdentity> } | null>(null)
-  const [statusNote, setStatusNote] = useState('')
+  const [confirmTransition, setConfirmTransition] = useState<{
+    apt: AgendaTableRow
+    nextStatus: AppointmentStatus
+  } | null>(null)
   const [viewMode, setViewMode] = useState<DataViewMode>('ready')
   const [banner, setBanner] = useState<{ tone: 'positive' | 'critical'; text: string } | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -651,7 +694,11 @@ export function AppointmentsPage() {
     setBanner({ tone: 'positive', text: 'Horario de cita actualizado correctamente.' })
   }
 
-  const handleTransition = async (apt: AgendaTableRow, nextStatus: AppointmentStatus) => {
+  const handleTransition = async (
+    apt: AgendaTableRow,
+    nextStatus: AppointmentStatus,
+    noteText?: string,
+  ) => {
     const check = canTransitionAppointmentStatus(apt.status, nextStatus)
     if (!check.allowed) {
       setBanner({ tone: 'critical', text: check.message })
@@ -663,15 +710,16 @@ export function AppointmentsPage() {
       try {
         await agendaClient.transitionAppointmentStatus(apt.id, {
           nextStatus,
-          note: statusNote.trim() || undefined,
+          note: noteText?.trim() || undefined,
         })
-        setStatusNote('')
+        setConfirmTransition(null)
         await reloadLiveAppointments()
         setBanner({
           tone: 'positive',
-          text: `Estado de cita actualizado a ${nextStatus}. La atención clínica sigue siendo independiente.`,
+          text: `Estado de cita actualizado a ${APPOINTMENT_STATUS_LABELS[nextStatus]}. La atención clínica sigue siendo independiente.`,
         })
       } catch (err) {
+        setConfirmTransition(null)
         setBanner({
           tone: 'critical',
           text:
@@ -686,13 +734,14 @@ export function AppointmentsPage() {
     }
 
     const decision = transitionAppointmentStatus(apt.id, nextStatus)
+    setConfirmTransition(null)
     if (!decision.allowed) {
       setBanner({ tone: 'critical', text: decision.message })
       return
     }
     setBanner({
       tone: 'positive',
-      text: `Estado de cita actualizado a ${nextStatus}. La atención clínica sigue siendo independiente.`,
+      text: `Estado de cita actualizado a ${APPOINTMENT_STATUS_LABELS[nextStatus]}. La atención clínica sigue siendo independiente.`,
     })
   }
 
@@ -715,30 +764,38 @@ export function AppointmentsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-clinical">Gestión de citas</p>
+          <p className="text-xs font-medium text-clinical">
+            {currentUser.role === 'ESPECIALISTA'
+              ? 'Consulta de citas propias'
+              : currentUser.role === 'ADMIN_CLINICA'
+                ? 'Consulta general de citas'
+                : 'Gestión de citas'}
+          </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            Agenda interna de citas
+            {currentUser.role === 'ESPECIALISTA' ? 'Mi agenda' : 'Agenda de la clínica'}
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Programación y seguimiento de citas conforme a los horarios configurados de la clínica y sus especialistas.
+            {currentUser.role === 'AUXILIAR'
+              ? 'Programa, reprograma y actualiza citas de tus especialistas vinculados. El paciente debe tener responsable asignado.'
+              : currentUser.role === 'ESPECIALISTA'
+                ? 'Consulta tus próximas citas programadas e inicia la atención desde el expediente del paciente.'
+                : 'Consulta las citas programadas de la clínica. Solo el personal auxiliar vinculado crea o modifica citas.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {currentUser.role === 'ADMIN_CLINICA' ? (
-            <Link
-              to="/admin/schedules"
-              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-semibold text-ink hover:bg-slate-50"
-            >
-              Configurar horarios
+            <Link to="/admin/schedules" className={BTN_SECONDARY}>
+              Horarios y cierres
             </Link>
           ) : null}
-          {currentUser.role !== 'ESPECIALISTA' ? (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-clinical px-4 py-2.5 text-sm font-semibold text-white hover:bg-clinical-hover"
-            >
+          {currentUser.role === 'ESPECIALISTA' ? (
+            <Link to="/clinical/schedule" className={BTN_SECONDARY}>
+              Mi disponibilidad
+            </Link>
+          ) : null}
+          {currentUser.role === 'AUXILIAR' ? (
+            <button type="button" onClick={openCreateModal} className={BTN_PRIMARY}>
               Nueva cita
             </button>
           ) : null}
@@ -746,23 +803,11 @@ export function AppointmentsPage() {
       </div>
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       <section className="rounded-lg border border-divider bg-surface p-4">
@@ -771,24 +816,26 @@ export function AppointmentsPage() {
             onSubmit={(e) => e.preventDefault()}
             className={DEV_TOOLS_ENABLED ? 'grid gap-3 md:grid-cols-3' : 'grid gap-3 md:grid-cols-2'}
           >
-            <div>
-              <label htmlFor="agenda-specialist-filter" className="block text-xs font-semibold text-ink">
-                Especialista
-              </label>
-              <select
-                id="agenda-specialist-filter"
-                value={specialistFilter}
-                onChange={(e) => { setSpecialistFilter(e.target.value); setAppointmentPage(1) }}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-              >
-                <option value="ALL">Todos los especialistas</option>
-                {activeSpecialists.map((spec) => (
-                  <option key={spec.id} value={spec.id}>
-                    {spec.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {currentUser.role !== 'ESPECIALISTA' && activeSpecialists.length > 1 ? (
+              <div>
+                <label htmlFor="agenda-specialist-filter" className="block text-xs font-semibold text-ink">
+                  Especialista
+                </label>
+                <select
+                  id="agenda-specialist-filter"
+                  value={specialistFilter}
+                  onChange={(e) => { setSpecialistFilter(e.target.value); setAppointmentPage(1) }}
+                  className={INPUT_CLASS}
+                >
+                  <option value="ALL">Todos los especialistas</option>
+                  {activeSpecialists.map((spec) => (
+                    <option key={spec.id} value={spec.id}>
+                      {spec.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
             <div>
               <label htmlFor="agenda-status-filter" className="block text-xs font-semibold text-ink">
@@ -798,15 +845,15 @@ export function AppointmentsPage() {
                 id="agenda-status-filter"
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value as 'ALL' | AppointmentStatus); setAppointmentPage(1) }}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                className={INPUT_CLASS}
               >
                 <option value="ALL">Todos los estados</option>
-                <option value="PROGRAMADA">PROGRAMADA</option>
-                <option value="CONFIRMADA">CONFIRMADA</option>
-                <option value="EN_CURSO">EN_CURSO</option>
-                <option value="COMPLETADA">COMPLETADA</option>
-                <option value="CANCELADA">CANCELADA</option>
-                <option value="NO_ASISTIO">NO_ASISTIO</option>
+                <option value="PROGRAMADA">Programada</option>
+                <option value="CONFIRMADA">Confirmada</option>
+                <option value="EN_CURSO">En curso</option>
+                <option value="COMPLETADA">Completada</option>
+                <option value="CANCELADA">Cancelada</option>
+                <option value="NO_ASISTIO">Inasistencia</option>
               </select>
             </div>
 
@@ -829,22 +876,6 @@ export function AppointmentsPage() {
             ) : null}
           </form>
         </search>
-
-        {isLive && currentUser.role !== 'ESPECIALISTA' ? (
-          <div className="mt-3 border-t border-divider pt-3">
-            <label htmlFor="agenda-status-note" className="block text-xs font-semibold text-ink">
-              Nota opcional para cancelación o cambio de estado
-            </label>
-            <input
-              id="agenda-status-note"
-              type="text"
-              value={statusNote}
-              onChange={(e) => setStatusNote(e.target.value)}
-              placeholder="Ej. Paciente reprogramó por teléfono o no se presentó a cita"
-              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-            />
-          </div>
-        ) : null}
       </section>
 
       {viewMode === 'loading' || liveLoading ? (
@@ -891,8 +922,9 @@ export function AppointmentsPage() {
             </thead>
             <tbody>
               {rows.map((apt) => {
+                const canManageRow = currentUser.role === 'AUXILIAR'
                 const canReprogram =
-                  currentUser.role !== 'ESPECIALISTA' &&
+                  canManageRow &&
                   (apt.status === 'PROGRAMADA' ||
                     apt.status === 'CONFIRMADA' ||
                     apt.status === 'EN_CURSO')
@@ -921,20 +953,33 @@ export function AppointmentsPage() {
                       <p className="mt-0.5 text-xs text-ink-muted">{apt.reason}</p>
                     </td>
                     <td data-label="Estado cita">
-                      <StatusBadge tone={aptStatusTone(apt.status)} label={apt.status} />
+                      <StatusBadge
+                        tone={aptStatusTone(apt.status)}
+                        label={APPOINTMENT_STATUS_LABELS[apt.status]}
+                      />
                     </td>
                     <td data-label="Gestión">
                       <div className="flex flex-wrap gap-2">
-                        {currentUser.role !== 'ESPECIALISTA'
+                        {canManageRow
                           ? apt.allowedNextStatuses.map((next) => (
                               <button
                                 key={next}
                                 type="button"
                                 disabled={submitting}
-                                onClick={() => void handleTransition(apt, next)}
-                                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-slate-100 disabled:opacity-60"
+                                onClick={() => {
+                                  if (next === 'CANCELADA' || next === 'NO_ASISTIO') {
+                                    setConfirmTransition({ apt, nextStatus: next })
+                                  } else {
+                                    void handleTransition(apt, next)
+                                  }
+                                }}
+                                className={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60 ${
+                                  next === 'CANCELADA'
+                                    ? 'border-red-300 bg-critical-bg text-critical-ink hover:bg-red-100'
+                                    : 'border-slate-300 bg-surface text-ink hover:bg-slate-100'
+                                }`}
                               >
-                                Pasar a {next}
+                                {APPOINTMENT_ACTION_LABELS[next]}
                               </button>
                             ))
                           : null}
@@ -965,13 +1010,24 @@ export function AppointmentsPage() {
                             Ficha
                           </Link>
                         ) : null}
-                        {apt.clinicalRecordId && currentUser.role === 'ESPECIALISTA' && <>
-                          <Link to={`/clinical/records/${apt.clinicalRecordId}`}>Expediente</Link>
-                          {apt.status !== 'CANCELADA' && apt.status !== 'NO_ASISTIO' &&
-                            <Link to={`/clinical/records/${apt.clinicalRecordId}/encounters/new?appointment=${apt.id}`}>
-                              Iniciar atención
-                            </Link>}
-                        </>}
+                        {apt.clinicalRecordId && currentUser.role === 'ESPECIALISTA' ? (
+                          <>
+                            <Link
+                              to={`/clinical/records/${apt.clinicalRecordId}`}
+                              className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-slate-50"
+                            >
+                              Expediente
+                            </Link>
+                            {apt.status !== 'CANCELADA' && apt.status !== 'NO_ASISTIO' ? (
+                              <Link
+                                to={`/clinical/records/${apt.clinicalRecordId}/encounters/new?appointment=${apt.id}`}
+                                className="inline-flex min-h-11 items-center rounded-md bg-clinical px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-clinical-hover"
+                              >
+                                Iniciar atención
+                              </Link>
+                            ) : null}
+                          </>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -981,15 +1037,79 @@ export function AppointmentsPage() {
           </table>
         </div>
       )}
-      {integratedProfile && totalPages > 1 && <nav className="flex items-center gap-4" aria-label="Páginas de citas">
-        <button type="button" disabled={visiblePage === 1} onClick={() => setAppointmentPage(visiblePage - 1)}>
-          Anterior
-        </button>
-        <span>Página {visiblePage} de {totalPages}</span>
-        <button type="button" disabled={visiblePage === totalPages} onClick={() => setAppointmentPage(visiblePage + 1)}>
-          Siguiente
-        </button>
-      </nav>}
+      {integratedProfile && totalPages > 1 ? (
+        <nav className="flex items-center justify-between gap-4 text-xs text-ink-muted" aria-label="Páginas de citas">
+          <span>
+            Página {visiblePage} de {totalPages}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={visiblePage === 1}
+              onClick={() => setAppointmentPage(visiblePage - 1)}
+              className={BTN_SECONDARY}
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              disabled={visiblePage === totalPages}
+              onClick={() => setAppointmentPage(visiblePage + 1)}
+              className={BTN_SECONDARY}
+            >
+              Siguiente
+            </button>
+          </div>
+        </nav>
+      ) : null}
+
+      <ConfirmDialog
+        key={confirmTransition ? `${confirmTransition.apt.id}-${confirmTransition.nextStatus}` : 'closed'}
+        open={Boolean(confirmTransition)}
+        title={
+          confirmTransition?.nextStatus === 'CANCELADA'
+            ? 'Confirmar cancelación de cita'
+            : 'Confirmar inasistencia del paciente'
+        }
+        description={
+          confirmTransition?.nextStatus === 'CANCELADA'
+            ? 'La cita quedará cancelada y el horario volverá a quedar disponible.'
+            : 'La cita se registrará como inasistencia en el historial.'
+        }
+        summary={
+          confirmTransition ? (
+            <dl className="space-y-1 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">Paciente</dt>
+                <dd className="font-semibold">{confirmTransition.apt.patientName}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">Fecha y hora</dt>
+                <dd className="font-mono font-semibold">
+                  {formatDateTimeGmt6(confirmTransition.apt.scheduledStartGmt6)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">Especialista</dt>
+                <dd className="font-semibold">{confirmTransition.apt.specialistName}</dd>
+              </div>
+            </dl>
+          ) : null
+        }
+        noteLabel="Motivo o nota (opcional)"
+        notePlaceholder="Ej. Paciente avisó con anticipación o no se presentó a la consulta"
+        confirmLabel={
+          confirmTransition ? APPOINTMENT_ACTION_LABELS[confirmTransition.nextStatus] : 'Confirmar'
+        }
+        tone={confirmTransition?.nextStatus === 'CANCELADA' ? 'danger' : 'primary'}
+        busy={submitting}
+        onCancel={() => setConfirmTransition(null)}
+        onConfirm={(note) => {
+          if (confirmTransition) {
+            return handleTransition(confirmTransition.apt, confirmTransition.nextStatus, note)
+          }
+        }}
+      />
 
       {/* Modal Nueva cita */}
       <ModalDialog
@@ -1243,10 +1363,14 @@ export function AppointmentsPage() {
       >
         {detailTarget ? (
           <div className="space-y-4 text-sm">
-            <div className="rounded-md border border-divider bg-slate-50 p-3 text-xs space-y-1">
-              <p>
-                <span className="font-semibold text-ink">Estado actual:</span> {detailTarget.status}
-              </p>
+            <div className="space-y-2 rounded-md border border-divider bg-slate-50 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-ink">Estado actual:</span>
+                <StatusBadge
+                  tone={aptStatusTone(detailTarget.status)}
+                  label={APPOINTMENT_STATUS_LABELS[detailTarget.status]}
+                />
+              </div>
               <p>
                 <span className="font-semibold text-ink">Horario programado:</span>{' '}
                 {formatDateTimeGmt6(detailTarget.scheduledStartGmt6)} ({detailTarget.durationMinutes} min)
@@ -1257,22 +1381,50 @@ export function AppointmentsPage() {
               </p>
             </div>
 
-            <ul className="space-y-2">
-              {detailTarget.history.map((entry) => (
-                <li key={entry.id} className="rounded-md border border-divider bg-surface p-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-ink">
-                      {entry.eventType}: {entry.fromStatus ? `${entry.fromStatus} -> ` : ''}
-                      {entry.toStatus}
-                    </span>
-                    <span className="font-mono text-ink-muted">
-                      {formatDateTimeGmt6(entry.occurredAtGmt6)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-ink-muted">Actor: {entry.actorName}</p>
-                  {entry.note ? <p className="mt-1 text-ink">Nota: {entry.note}</p> : null}
-                </li>
-              ))}
+            <ul className="space-y-2.5">
+              {detailTarget.history.map((entry) => {
+                const toStatus = entry.toStatus as AppointmentStatus
+                const fromStatus = entry.fromStatus as AppointmentStatus | null
+                const cleanNote = formatHistoryNote(entry.note)
+                return (
+                  <li key={entry.id} className="rounded-md border border-divider bg-surface p-3.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {entry.eventType === 'CREATED' ? (
+                          <StatusBadge
+                            tone={aptStatusTone(toStatus)}
+                            label={APPOINTMENT_STATUS_LABELS[toStatus] ?? entry.toStatus}
+                          />
+                        ) : (
+                          <>
+                            <span className="font-semibold text-ink">
+                              {HISTORY_EVENT_LABELS[entry.eventType] ?? entry.eventType}:
+                            </span>
+                            {fromStatus ? (
+                              <>
+                                <StatusBadge
+                                  tone={aptStatusTone(fromStatus)}
+                                  label={APPOINTMENT_STATUS_LABELS[fromStatus] ?? fromStatus}
+                                />
+                                <span aria-hidden="true" className="text-ink-muted">→</span>
+                              </>
+                            ) : null}
+                            <StatusBadge
+                              tone={aptStatusTone(toStatus)}
+                              label={APPOINTMENT_STATUS_LABELS[toStatus] ?? entry.toStatus}
+                            />
+                          </>
+                        )}
+                      </div>
+                      <span className="font-mono text-ink-muted">
+                        {formatDateTimeGmt6(entry.occurredAtGmt6)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-ink-muted">Actor: {entry.actorName}</p>
+                    {cleanNote ? <p className="mt-1 text-ink">Nota: {cleanNote}</p> : null}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         ) : null}

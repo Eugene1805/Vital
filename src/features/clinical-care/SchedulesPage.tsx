@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { formatDateGmt6, formatDateTimeGmt6, todayGmt6Date } from '../../design-system/gmt6.ts'
+import {
+  AlertBanner,
+  BTN_DANGER,
+  BTN_PRIMARY,
+  INPUT_CLASS,
+} from '../../design-system/FormPrimitives.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import type {
   Appointment,
@@ -16,6 +22,7 @@ import {
   SCHEDULE_DAY_LABELS,
   SCHEDULE_DAY_ORDER,
   type AgendaAppointmentDto,
+  type AgendaClinicClosureDto,
 } from '../../services/agendaClient.ts'
 
 function extractConflictDetails(
@@ -190,6 +197,7 @@ export function SchedulesPage() {
     loadedKey: string
     clinicSlots: ScheduleTimeSlot[]
     clinicUpdatedInfo: string | null
+    clinicClosures: AgendaClinicClosureDto[]
     useClinicFallback: boolean
     ownSlots: ScheduleTimeSlot[]
     effectiveWeeklySlots: ScheduleTimeSlot[]
@@ -238,6 +246,8 @@ export function SchedulesPage() {
   const [exStartTime, setExStartTime] = useState('09:00')
   const [exEndTime, setExEndTime] = useState('13:00')
   const [exReason, setExReason] = useState('')
+  const [closureDate, setClosureDate] = useState(() => todayGmt6Date())
+  const [closureReason, setClosureReason] = useState('')
 
   const liveScopeKey =
     authMode === 'identity' && currentTenant && targetSpecialistId
@@ -251,8 +261,9 @@ export function SchedulesPage() {
     if (authMode !== 'identity' || !currentTenant || !targetSpecialistId) return
     const requestKey = `${currentTenant.id}:${targetSpecialistId}:${isSpecialistSelf ? 'self' : 'admin'}`
     try {
-      const [clinicData, specData, ownApts] = await Promise.all([
+      const [clinicData, closuresData, specData, ownApts] = await Promise.all([
         agendaClient.getClinicSchedule(),
+        agendaClient.listClinicClosures(),
         agendaClient.getSpecialistSchedule(targetSpecialistId),
         isSpecialistSelf ? agendaClient.listAppointments() : Promise.resolve(null),
       ])
@@ -263,6 +274,7 @@ export function SchedulesPage() {
           clinicData.updatedByName && clinicData.updatedAtGmt6
             ? `${clinicData.updatedByName} (${formatDateTimeGmt6(clinicData.updatedAtGmt6)})`
             : null,
+        clinicClosures: closuresData,
         useClinicFallback: specData.useClinicFallback,
         ownSlots: specData.ownSlots,
         effectiveWeeklySlots: specData.effectiveWeeklySlots,
@@ -296,10 +308,11 @@ export function SchedulesPage() {
 
     void Promise.all([
       agendaClient.getClinicSchedule(),
+      agendaClient.listClinicClosures(),
       agendaClient.getSpecialistSchedule(targetSpecialistId),
       isSpecialistSelf ? agendaClient.listAppointments() : Promise.resolve(null),
     ])
-      .then(([clinicData, specData, ownApts]) => {
+      .then(([clinicData, closuresData, specData, ownApts]) => {
         if (cancelled) return
         setLiveSnapshot({
           loadedKey: requestKey,
@@ -308,6 +321,7 @@ export function SchedulesPage() {
             clinicData.updatedByName && clinicData.updatedAtGmt6
               ? `${clinicData.updatedByName} (${formatDateTimeGmt6(clinicData.updatedAtGmt6)})`
               : null,
+          clinicClosures: closuresData,
           useClinicFallback: specData.useClinicFallback,
           ownSlots: specData.ownSlots,
           effectiveWeeklySlots: specData.effectiveWeeklySlots,
@@ -568,6 +582,66 @@ export function SchedulesPage() {
     )
   }
 
+  const handleCreateClosure = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setBanner(null)
+    if (!closureReason.trim()) {
+      setBanner({ tone: 'critical', text: 'Indica el motivo del cierre general de la clínica.' })
+      return
+    }
+    if (authMode !== 'identity') {
+      setBanner({
+        tone: 'critical',
+        text: 'Los cierres generales de clínica están disponibles en el entorno integrado.',
+      })
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      await agendaClient.createClinicClosure({
+        dateGmt6: closureDate,
+        reason: closureReason.trim(),
+      })
+      setClosureReason('')
+      await loadLiveSchedules()
+      setBanner({
+        tone: 'positive',
+        text: `Cierre general registrado para el ${formatDateGmt6(closureDate)}.`,
+      })
+    } catch (err) {
+      const msg =
+        err instanceof AgendaApiError
+          ? extractConflictDetails(err.problem.message, err.problem.conflictingSlotsGmt6)
+          : 'No fue posible registrar el cierre general de la clínica.'
+      setBanner({ tone: 'critical', text: msg })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleDeleteClosure = async (closureId: string) => {
+    setBanner(null)
+    if (authMode !== 'identity') return
+    setSubmitting(true)
+    try {
+      await agendaClient.deleteClinicClosure(closureId)
+      await loadLiveSchedules()
+      setBanner({ tone: 'positive', text: 'Cierre general retirado correctamente.' })
+    } catch (err) {
+      const msg =
+        err instanceof AgendaApiError
+          ? err.problem.message
+          : 'No fue posible retirar el cierre general.'
+      setBanner({ tone: 'critical', text: msg })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const clinicClosures =
+    authMode === 'identity' ? (liveSnapshot?.clinicClosures ?? []) : []
+
   const ownMockAppointments: Appointment[] = !isSpecialistSelf
     ? []
     : appointments
@@ -583,35 +657,23 @@ export function SchedulesPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
             {isSpecialistSelf
-              ? 'Mi horario laboral y mis próximas citas'
-              : 'Horarios de clínica y por especialista'}
+              ? 'Mi disponibilidad'
+              : 'Horarios y cierres de la clínica'}
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             {isSpecialistSelf
-              ? 'Configura tus turnos semanales y días inhábiles. Cualquier recorte que afecte citas futuras activas queda bloqueado para proteger la agenda.'
-              : 'Define el horario base de la clínica y los turnos específicos de cada especialista protegiendo las citas futuras.'}
+              ? 'Configura tus turnos semanales y tus días no laborables. Los cambios que afecten citas futuras activas quedan bloqueados.'
+              : 'Define el horario general de la clínica, registra días de cierre general y consulta la disponibilidad de cada especialista.'}
           </p>
         </div>
       </div>
 
       {banner ? (
-        <div
-          role={banner.tone === 'critical' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-medium ${
-            banner.tone === 'critical'
-              ? 'border-red-300 bg-critical-bg text-critical-ink'
-              : 'border-green-300 bg-positive-bg text-positive-ink'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="min-h-11 rounded px-2 text-xs font-semibold underline"
-          >
-            Ocultar aviso
-          </button>
-        </div>
+        <AlertBanner
+          tone={banner.tone}
+          message={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       {loading ? (
@@ -623,10 +685,10 @@ export function SchedulesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-ink">
-              Horario general de la clínica {isSpecialistSelf ? '(solo referencia)' : '(respaldo)'}
+              Horario de la clínica {isSpecialistSelf ? '(solo consulta)' : ''}
             </h2>
             <p className="text-xs text-ink-muted">
-              Aplica automáticamente a los especialistas que heredan el horario general.
+              Aplica a los especialistas que no tienen un horario propio configurado.
               {clinicUpdatedInfo ? ` Último cambio: ${clinicUpdatedInfo}.` : ''}
             </p>
           </div>
@@ -635,9 +697,9 @@ export function SchedulesPage() {
               type="button"
               disabled={submitting}
               onClick={handleSaveClinicSchedule}
-              className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
+              className={BTN_PRIMARY}
             >
-              Guardar horario de clínica
+              Guardar horario de la clínica
             </button>
           ) : null}
         </div>
@@ -650,15 +712,103 @@ export function SchedulesPage() {
         />
       </section>
 
+      {/* Días de cierre general de la clínica */}
+      <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-ink">
+            Días de cierre de la clínica {isSpecialistSelf ? '(solo consulta)' : ''}
+          </h2>
+          <p className="text-xs text-ink-muted">
+            Cada cierre aplica a toda la clínica durante el día completo (GMT-6). No se puede cerrar un día que ya tenga citas activas programadas.
+          </p>
+        </div>
+
+        {!isSpecialistSelf ? (
+          <form
+            onSubmit={handleCreateClosure}
+            className="grid gap-3 rounded-md border border-divider bg-slate-50 p-4 sm:grid-cols-[12rem_1fr_auto]"
+          >
+            <div>
+              <label htmlFor="closure-date" className="block text-xs font-semibold text-ink">
+                Fecha de cierre <span className="text-critical-ink" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="closure-date"
+                type="date"
+                value={closureDate}
+                onChange={(e) => setClosureDate(e.target.value)}
+                required
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="closure-reason" className="block text-xs font-semibold text-ink">
+                Motivo del cierre <span className="text-critical-ink" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="closure-reason"
+                type="text"
+                value={closureReason}
+                onChange={(e) => setClosureReason(e.target.value)}
+                required
+                placeholder="Ej. Día festivo oficial o mantenimiento general"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="flex items-end">
+              <button type="submit" disabled={submitting} className={BTN_PRIMARY}>
+                Registrar cierre
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {clinicClosures.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            Sin días de cierre general programados próximamente.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {clinicClosures.map((closure) => (
+              <li
+                key={closure.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-surface px-3 py-2.5 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-ink">{formatDateGmt6(closure.dateGmt6)}</p>
+                  <p className="text-xs text-ink-muted">
+                    {closure.reason} · registrado por {closure.updatedByName}
+                  </p>
+                </div>
+                {!isSpecialistSelf ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDeleteClosure(closure.id)}
+                    className={BTN_DANGER}
+                  >
+                    Retirar cierre
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* Horario por especialista */}
       <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-lg font-bold text-ink">
-              {isSpecialistSelf ? 'Mi horario propio semanal' : 'Horario específico por especialista'}
+              {isSpecialistSelf
+                ? 'Mi horario semanal'
+                : 'Disponibilidad por especialista (solo consulta)'}
             </h2>
             <p className="text-xs text-ink-muted">
-              Un especialista puede atender en días u horas distintos al horario general de la clínica.
+              {isSpecialistSelf
+                ? 'Define tus días y horarios de atención, o conserva el horario general de la clínica.'
+                : 'Consulta el horario configurado por cada especialista. Solo cada especialista edita su propia disponibilidad.'}
             </p>
           </div>
 
@@ -687,10 +837,11 @@ export function SchedulesPage() {
           <input
             type="checkbox"
             checked={useClinicFallback}
+            disabled={!isSpecialistSelf}
             onChange={(e) => setUseClinicFallback(e.target.checked)}
             className="h-4 w-4 rounded border-slate-400"
           />
-          <span>Usar horario general de la clínica como respaldo</span>
+          <span>Usar el horario general de la clínica</span>
         </label>
 
         {useClinicFallback ? (
@@ -709,33 +860,41 @@ export function SchedulesPage() {
             slots={specSlotsDraft}
             onChange={setSpecSlotsDraft}
             idPrefix="spec-sched"
+            disabled={!isSpecialistSelf}
           />
         )}
 
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={submitting || !targetSpecialistId}
-            onClick={handleSaveSpecialistSchedule}
-            className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white hover:bg-clinical-hover disabled:opacity-60"
-          >
-            Guardar horario del especialista
-          </button>
-        </div>
+        {isSpecialistSelf ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={submitting || !targetSpecialistId}
+              onClick={handleSaveSpecialistSchedule}
+              className={BTN_PRIMARY}
+            >
+              Guardar mi horario
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {/* Excepciones por fecha */}
       <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
         <div>
           <h2 className="text-lg font-bold text-ink">
-            Excepciones por fecha (días inhábiles o jornadas especiales)
+            {isSpecialistSelf
+              ? 'Mis días no laborables y jornadas especiales'
+              : 'Excepciones del especialista (solo consulta)'}
           </h2>
           <p className="text-xs text-ink-muted">
-            Las excepciones prevalecen sobre el horario semanal. Si existen citas futuras activas en esa fecha, se exigirá reprogramarlas antes de bloquear el día.
+            {isSpecialistSelf
+              ? 'Registra días en los que no atenderás o un horario distinto para una fecha específica. Si hay citas activas, primero deberán reprogramarse.'
+              : 'Excepciones próximas registradas por el especialista seleccionado.'}
           </p>
         </div>
 
-        <form onSubmit={handleSaveException} className="grid gap-3 rounded-md border border-divider bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        {isSpecialistSelf ? (
+          <form onSubmit={handleSaveException} className="grid gap-3 rounded-md border border-divider bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="ex-date" className="block text-xs font-semibold text-ink">
               Fecha
@@ -818,6 +977,7 @@ export function SchedulesPage() {
             </button>
           </div>
         </form>
+        ) : null}
 
         {specExceptions.length === 0 ? (
           <p className="text-xs text-ink-muted">
@@ -841,14 +1001,16 @@ export function SchedulesPage() {
                     {ex.reason} (registrado por {ex.createdByName})
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleDeleteException(ex.id)}
-                  className="min-h-11 rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-critical-ink hover:bg-critical-bg"
-                >
-                  Eliminar excepción
-                </button>
+                {isSpecialistSelf ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleDeleteException(ex.id)}
+                    className="min-h-11 rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-critical-ink hover:bg-critical-bg"
+                  >
+                    Eliminar excepción
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -859,9 +1021,9 @@ export function SchedulesPage() {
       {isSpecialistSelf ? (
         <section className="rounded-lg border border-divider bg-surface p-5 space-y-3">
           <div>
-            <h2 className="text-lg font-bold text-ink">Mis citas programadas (solo lectura)</h2>
+            <h2 className="text-lg font-bold text-ink">Mis citas programadas (solo consulta)</h2>
             <p className="text-xs text-ink-muted">
-              La creación, reprogramación y actualización de citas corresponde al Administrador de Clínica y al personal auxiliar.
+              Solo el personal auxiliar vinculado puede programar, reprogramar o actualizar citas.
             </p>
           </div>
 
