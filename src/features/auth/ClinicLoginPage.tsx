@@ -135,14 +135,14 @@ export function ClinicLoginPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 py-8 text-ink sm:py-12">
+    <div className="flex min-h-dvh flex-col bg-canvas text-ink">
       <a href="#main-content" className="skip-link">
         Saltar al formulario de acceso
       </a>
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-md">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center justify-center gap-2.5">
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-clinical text-white">
               <ClinicIcon className="h-5 w-5" />
             </span>
@@ -151,7 +151,6 @@ export function ClinicLoginPage() {
               <p className="text-xs text-ink-muted">Acceso a clínica</p>
             </div>
           </div>
-        </div>
 
         <section
           aria-labelledby={titleId}
@@ -357,7 +356,23 @@ export function ClinicLoginPage() {
             ) : null}
           </section>
         ) : null}
+        </div>
       </main>
+
+      <footer className="border-t border-divider bg-surface px-4 py-3 text-xs text-ink-muted sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <span>Vital · Sistema de gestión clínica</span>
+          <span>
+            Soporte técnico de plataforma:{' '}
+            <a
+              href="mailto:soporte@vital.plataforma"
+              className="font-semibold text-ink hover:text-clinical hover:underline"
+            >
+              soporte@vital.plataforma
+            </a>
+          </span>
+        </div>
+      </footer>
     </div>
   )
 }

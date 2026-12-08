@@ -127,11 +127,40 @@ function json(method: string, payload: object, signal?: AbortSignal): RequestIni
 export function IntegratedPatientsPage() {
   const [searchInput, setSearchInput] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [specialistFilter, setSpecialistFilter] = useState('')
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
-  const { currentUser } = useMockStore()
+  const { currentUser, currentTenant } = useMockStore()
 
-  const requestKey = [debouncedQuery, page, revision].join(':')
+  const linkedSpecialists = useLinkedSpecialists(
+    currentUser?.role === 'AUXILIAR' ? currentUser.id : undefined,
+    currentTenant?.id,
+  )
+  const [adminSpecialists, setAdminSpecialists] = useState<Array<{ id: string; fullName: string }>>([])
+  useEffect(() => {
+    if (currentUser?.role !== 'ADMIN_CLINICA') return
+    let active = true
+    api
+      .listStaff()
+      .then((directory) => {
+        if (!active) return
+        setAdminSpecialists(
+          directory.accounts
+            .filter((a) => a.role === 'ESPECIALISTA' && a.active)
+            .map((a) => ({ id: a.id, fullName: a.fullName })),
+        )
+      })
+      .catch(() => {
+        if (active) setAdminSpecialists([])
+      })
+    return () => {
+      active = false
+    }
+  }, [currentUser?.role])
+  const specialists =
+    currentUser?.role === 'ADMIN_CLINICA' ? adminSpecialists : (linkedSpecialists?.specialists ?? [])
+
+  const requestKey = [debouncedQuery, specialistFilter, page, revision].join(':')
   const [state, setState] = useState<{
     key: string
     items: Item[]
@@ -156,7 +185,10 @@ export function IntegratedPatientsPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    listVisiblePatients({ q: debouncedQuery, page, pageSize: 10 }, controller.signal)
+    listVisiblePatients(
+      { q: debouncedQuery, specialistId: specialistFilter || undefined, page, pageSize: 10 },
+      controller.signal,
+    )
       .then((res) => {
         setState({
           key: requestKey,
@@ -178,7 +210,7 @@ export function IntegratedPatientsPage() {
         })
       })
     return () => controller.abort()
-  }, [debouncedQuery, page, requestKey])
+  }, [debouncedQuery, specialistFilter, page, requestKey])
 
   const currentYear = new Date().getFullYear()
 
@@ -188,15 +220,30 @@ export function IntegratedPatientsPage() {
         breadcrumbs={[{ label: 'Clínica' }, { label: 'Pacientes' }]}
         icon={<UsersIcon className="h-5 w-5" />}
         title="Pacientes"
-        description="Consulta directamente los pacientes dentro de tu ámbito autorizado o filtra en vivo por nombre o código."
+        description="Consulta directamente los pacientes dentro de tu ámbito autorizado o filtra en vivo por nombre, código o especialista."
         stats={
-          <HeaderStatCard
-            icon={<UsersIcon className="h-5 w-5" />}
-            label="Pacientes en ámbito"
-            value={activeResult ? activeResult.totalCount : '—'}
-            tone="teal"
-          />
+          <>
+            <HeaderStatCard
+              icon={<UsersIcon className="h-5 w-5" />}
+              label="Pacientes en ámbito"
+              value={activeResult ? activeResult.totalCount : '—'}
+              tone="teal"
+            />
+            {currentUser?.role === 'AUXILIAR' ? (
+              <HeaderStatCard
+                icon={<UserIcon className="h-5 w-5" />}
+                label="Especialistas asignados"
+                value={linkedSpecialists?.specialists ? linkedSpecialists.specialists.length : '—'}
+                tone="blue"
+              />
+            ) : null}
+          </>
         }
+      />
+
+      <SectionCard
+        title="Listado de pacientes"
+        description="Mostrando hasta 10 pacientes por página dentro de tu ámbito vigente."
         actions={
           canRegister ? (
             <Link to="/admin/patients/new" className={BTN_PRIMARY}>
@@ -205,41 +252,59 @@ export function IntegratedPatientsPage() {
             </Link>
           ) : undefined
         }
-      />
-
-      <SectionCard
-        title="Listado de pacientes"
-        description="Mostrando hasta 10 pacientes por página dentro de tu ámbito vigente."
       >
         <div className="space-y-4">
-          <FormField
-            id="patients-search-input"
-            label="Filtrar por nombre o código"
-            hint="Escribe para filtrar en vivo por nombre, apellidos o código de paciente (ej. PAC-000001)."
-          >
-            <div className="flex flex-wrap gap-2">
-              <div className="relative max-w-md flex-1">
-                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="patients-search-input"
-                  type="search"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="Buscar por nombre o código..."
-                  className={`${INPUT_CLASS} mt-0 pl-9`}
-                />
+          <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
+            <FormField
+              id="patients-search-input"
+              label="Filtrar por nombre o código"
+              hint="Escribe para filtrar en vivo por nombre, apellidos o código de paciente (ej. PAC-000001)."
+            >
+              <div className="flex flex-wrap gap-2">
+                <div className="relative flex-1">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="patients-search-input"
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="Buscar por nombre o código..."
+                    className={`${INPUT_CLASS} mt-0 pl-9`}
+                  />
+                </div>
+                {searchInput ? (
+                  <button
+                    type="button"
+                    className={BTN_SECONDARY}
+                    onClick={() => setSearchInput('')}
+                  >
+                    Limpiar
+                  </button>
+                ) : null}
               </div>
-              {searchInput ? (
-                <button
-                  type="button"
-                  className={BTN_SECONDARY}
-                  onClick={() => setSearchInput('')}
+            </FormField>
+
+            {specialists.length > 0 ? (
+              <FormField id="patients-specialist-filter" label="Especialista vinculado">
+                <select
+                  id="patients-specialist-filter"
+                  value={specialistFilter}
+                  onChange={(event) => {
+                    setSpecialistFilter(event.target.value)
+                    setPage(1)
+                  }}
+                  className={INPUT_CLASS}
                 >
-                  Limpiar
-                </button>
-              ) : null}
-            </div>
-          </FormField>
+                  <option value="">Todos los especialistas</option>
+                  {specialists.map((spec) => (
+                    <option key={spec.id} value={spec.id}>
+                      {spec.fullName}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            ) : null}
+          </div>
 
           {activeResult?.error ? (
             <StateView

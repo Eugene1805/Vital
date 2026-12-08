@@ -27,8 +27,10 @@ import { PatientAdminDetailPage } from './features/patients-access/PatientAdminD
 import { PatientCreatePage } from './features/patients-access/PatientCreatePage.tsx'
 import { AdminPlanPage } from './features/tenants-staff/AdminPlanPage.tsx'
 import { AdminStaffPage } from './features/tenants-staff/AdminStaffPage.tsx'
+import { ClinicAuditLogPage } from './features/tenants-staff/ClinicAuditLogPage.tsx'
 import { PlatformClinicsPage } from './features/tenants-staff/PlatformClinicsPage.tsx'
 import { IntegratedClinicsPage } from './features/tenants-staff/IntegratedClinicsPage.tsx'
+import { PlatformAuditLogPage } from './features/tenants-staff/PlatformAuditLogPage.tsx'
 import { integratedProfile } from './services/integratedProfile.ts'
 import { AuxiliaryWorkspacePage } from './features/workspaces/AuxiliaryWorkspacePage.tsx'
 import { ClinicalWorkspacePage } from './features/workspaces/ClinicalWorkspacePage.tsx'
@@ -122,6 +124,17 @@ function App() {
           />
 
           <Route
+            path="/platform/audit"
+            element={
+              <RouteGuard scope="PLATFORM">
+                <PlatformLayout>
+                  <PlatformAuditLogPage />
+                </PlatformLayout>
+              </RouteGuard>
+            }
+          />
+
+          <Route
             path="/admin/patients"
             element={
               <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
@@ -206,6 +219,17 @@ function App() {
               <RouteGuard scope="CLINIC_ADMIN">
                 <AdminClinicLayout>
                   <ClinicBiPage />
+                </AdminClinicLayout>
+              </RouteGuard>
+            }
+          />
+
+          <Route
+            path="/admin/audit"
+            element={
+              <RouteGuard scope="CLINIC_ADMIN">
+                <AdminClinicLayout>
+                  <ClinicAuditLogPage />
                 </AdminClinicLayout>
               </RouteGuard>
             }

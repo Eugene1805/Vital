@@ -1,5 +1,25 @@
 import { useEffect, useState } from 'react'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
+import {
+  BTN_SECONDARY,
+  HeaderStatCard,
+  INPUT_CLASS,
+  PageHeader,
+  SectionCard,
+} from '../../design-system/FormPrimitives.tsx'
+import {
+  CalendarIcon,
+  ChartBarIcon,
+  CheckCircleIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../../design-system/Icons.tsx'
+import {
+  BiDonutChart,
+  BiHeadlineCard,
+  BiHorizontalBarList,
+  BiVerticalBarChart,
+} from './BiCharts.tsx'
 import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
 import type {
   AppointmentActivityData,
@@ -13,6 +33,7 @@ import { PAYMENT_METHOD_LABELS, evaluateClinicKpis, formatMxn } from '../../guar
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { BiApiError, createBiClient } from '../../services/biClient.ts'
 import { createBillingClient, type BillingAdjustmentDto } from '../../services/billingClient.ts'
+import { listVisiblePatients } from '../../services/clinicalClient.ts'
 import { integratedProfile } from '../../services/integratedProfile.ts'
 import { KpiCard } from './KpiCard.tsx'
 
@@ -147,6 +168,8 @@ async function fetchLiveClinicBiState(params: {
 export function ClinicBiPage() {
   const {
     currentTenant,
+    accounts,
+    patients,
     identityDirectory,
     refreshIdentityDirectory,
     authMode,
@@ -168,6 +191,9 @@ export function ClinicBiPage() {
   const [faultBilling, setFaultBilling] = useState(false)
 
   const [liveBiState, setLiveBiState] = useState<LiveClinicBiState | null>(null)
+  const [livePatientsCount, setLivePatientsCount] = useState<{ key: string; count: number } | null>(
+    null,
+  )
 
   const isLive = authMode === 'identity'
   const validPeriod = Boolean(periodStart && periodEnd && periodStart <= periodEnd)
@@ -204,7 +230,42 @@ export function ClinicBiPage() {
     }
   }, [biClient, billingClient, faultAgenda, faultBilling, faultClinical, liveKey, periodEnd, periodStart])
 
+  useEffect(() => {
+    if (!isLive || !currentTenant) return
+    const controller = new AbortController()
+    void listVisiblePatients({ page: 1, pageSize: 1 }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setLivePatientsCount({ key: currentTenant.id, count: res.totalCount })
+        }
+      })
+      .catch(() => {
+        // Conserva indicador sin bloquear el tablero BI
+      })
+    return () => controller.abort()
+  }, [isLive, currentTenant])
+
   if (!currentTenant) return null
+
+  const directoryAccounts = isLive
+    ? (identityDirectory?.accounts ?? [])
+    : accounts.filter((a) => a.tenantId === currentTenant.id)
+  const activeAccounts = directoryAccounts.filter((a) => a.active)
+  const activeCount =
+    isLive && identityDirectory ? identityDirectory.activeCount : activeAccounts.length
+  const quotaMax =
+    isLive && identityDirectory
+      ? identityDirectory.maxActiveAccounts
+      : currentTenant.plan.maxActiveAccounts
+  const availableSlots = Math.max(0, quotaMax - activeCount)
+  const adminCount = activeAccounts.filter((a) => a.role === 'ADMIN_CLINICA').length
+  const specialistCount = activeAccounts.filter((a) => a.role === 'ESPECIALISTA').length
+  const auxiliaryCount = activeAccounts.filter((a) => a.role === 'AUXILIAR').length
+  const totalPatients = isLive
+    ? livePatientsCount?.key === currentTenant.id
+      ? livePatientsCount.count
+      : null
+    : patients.filter((p) => p.tenantId === currentTenant.id).length
 
   const mockKpis = evaluateClinicKpis({
     tenant: currentTenant,
@@ -229,113 +290,184 @@ export function ClinicBiPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-divider pb-5">
-        <p className="text-xs font-medium text-clinical">Resumen operativo · {currentTenant.name}</p>
-        <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-          Indicadores de la clínica
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Indicadores de agenda, consultas realizadas, cobros y cortes de esta clínica sin exponer notas médicas.
-        </p>
+      <PageHeader
+        breadcrumbs={[{ label: 'Administración' }, { label: 'Indicadores' }]}
+        icon={<ChartBarIcon className="h-5 w-5" />}
+        title="Indicadores de la clínica"
+        description={`Indicadores de agenda, consultas realizadas, cobros y cortes de ${currentTenant.name} sin exponer notas médicas.`}
+        stats={
+          <HeaderStatCard
+            icon={<CheckCircleIcon className="h-5 w-5" />}
+            label="Plazas disponibles"
+            value={availableSlots}
+            tone={availableSlots === 0 ? 'amber' : 'blue'}
+          />
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <BiHeadlineCard
+          label="Pacientes en la clínica"
+          value={totalPatients ?? '—'}
+          subtitle="Expedientes registrados en la clínica"
+          icon={<UsersIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          label="Cuentas activas"
+          value={`${activeCount} / ${quotaMax}`}
+          subtitle={`${availableSlots} plazas disponibles`}
+          percent={quotaMax > 0 ? Math.round((activeCount / quotaMax) * 100) : 0}
+          icon={<UsersIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          label="Consultas realizadas"
+          value={
+            kpis.completedConsultations.status === 'AVAILABLE' && kpis.completedConsultations.data
+              ? kpis.completedConsultations.data.total
+              : '—'
+          }
+          subtitle="Atenciones finalizadas en periodo"
+          icon={<CalendarIcon className="h-5 w-5" />}
+        />
+        <BiHeadlineCard
+          label="Ingresos registrados"
+          value={
+            kpis.recordedPayments.status === 'AVAILABLE' && kpis.recordedPayments.data
+              ? formatMxn(kpis.recordedPayments.data.totalMxn)
+              : kpis.recordedPayments.status === 'NOT_APPLICABLE'
+                ? 'No aplica'
+                : '—'
+          }
+          subtitle={
+            kpis.recordedPayments.status === 'AVAILABLE' && kpis.recordedPayments.data
+              ? `${kpis.recordedPayments.data.paymentCount} cobro(s) en periodo`
+              : 'Módulo de cobranza'
+          }
+          icon={<WalletIcon className="h-5 w-5" />}
+        />
       </div>
 
-      <section className="space-y-4 rounded-lg border border-divider bg-surface p-4 text-sm">
-        <div className="flex flex-wrap items-end gap-4">
-          <div>
-            <label htmlFor="clinic-bi-start" className="block text-xs font-semibold text-ink">
-              Desde
-            </label>
-            <input
-              id="clinic-bi-start"
-              type="date"
-              value={periodStart}
-              onChange={(e) => setPeriodStart(e.target.value)}
-              className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="clinic-bi-end" className="block text-xs font-semibold text-ink">
-              Hasta
-            </label>
-            <input
-              id="clinic-bi-end"
-              type="date"
-              value={periodEnd}
-              onChange={(e) => setPeriodEnd(e.target.value)}
-              className="mt-1 rounded-md border px-3 py-2 font-mono text-sm"
-            />
-          </div>
-          {DEV_TOOLS_ENABLED ? (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriodStart('2026-11-01')
-                  setPeriodEnd('2026-11-30')
-                }}
-                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-              >
-                Noviembre 2026
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriodStart('2025-01-01')
-                  setPeriodEnd('2025-01-31')
-                }}
-                className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-ink hover:bg-slate-100"
-              >
-                Periodo vacío (probar 0)
-              </button>
+      <SectionCard
+        title="Distribución de personal por rol"
+        description={`Total de ${activeCount} cuentas activas sobre una cuota máxima de ${quotaMax}.`}
+      >
+        <BiDonutChart
+          ariaLabel="Distribución de cuentas activas por rol"
+          centerValue={`${activeCount}/${quotaMax}`}
+          centerLabel="Activas"
+          segments={[
+            { label: 'Administradores', value: adminCount, color: '#1e3a8a' },
+            { label: 'Especialistas', value: specialistCount, color: '#0f766e' },
+            { label: 'Auxiliares', value: auxiliaryCount, color: '#0284c7' },
+          ]}
+        />
+      </SectionCard>
+
+      <SectionCard title="Periodo de consulta">
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label htmlFor="clinic-bi-start" className="block text-xs font-semibold text-ink">
+                Desde
+              </label>
+              <input
+                id="clinic-bi-start"
+                type="date"
+                value={periodStart}
+                onChange={(e) => setPeriodStart(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
             </div>
+            <div>
+              <label htmlFor="clinic-bi-end" className="block text-xs font-semibold text-ink">
+                Hasta
+              </label>
+              <input
+                id="clinic-bi-end"
+                type="date"
+                value={periodEnd}
+                onChange={(e) => setPeriodEnd(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            {DEV_TOOLS_ENABLED ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodStart('2026-11-01')
+                    setPeriodEnd('2026-11-30')
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Noviembre 2026
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodStart('2025-01-01')
+                    setPeriodEnd('2025-01-31')
+                  }}
+                  className={BTN_SECONDARY}
+                >
+                  Periodo vacío (probar 0)
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {DEV_TOOLS_ENABLED ? (
+            <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
+              <legend className="sr-only">Simulación de indisponibilidad de fuentes de clínica</legend>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultAgenda}
+                  onChange={(e) => setFaultAgenda(e.target.checked)}
+                />
+                <span>Simular fallo en Agenda</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultClinical}
+                  onChange={(e) => setFaultClinical(e.target.checked)}
+                />
+                <span>Simular fallo en Clinical</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={faultBilling}
+                  onChange={(e) => setFaultBilling(e.target.checked)}
+                />
+                <span>Simular fallo en Billing</span>
+              </label>
+            </fieldset>
           ) : null}
         </div>
-
-        {DEV_TOOLS_ENABLED ? (
-          <fieldset className="flex flex-wrap gap-4 border-t border-divider pt-3 text-xs">
-            <legend className="sr-only">Simulación de indisponibilidad de fuentes de clínica</legend>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultAgenda}
-                onChange={(e) => setFaultAgenda(e.target.checked)}
-              />
-              <span>Simular fallo en Agenda</span>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultClinical}
-                onChange={(e) => setFaultClinical(e.target.checked)}
-              />
-              <span>Simular fallo en Clinical</span>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={faultBilling}
-                onChange={(e) => setFaultBilling(e.target.checked)}
-              />
-              <span>Simular fallo en Billing</span>
-            </label>
-          </fieldset>
-        ) : null}
-      </section>
+      </SectionCard>
 
       {integratedProfile && !validPeriod ? <p role="alert">Selecciona un periodo válido en GMT-6.</p> :
         integratedProfile && !activeLive ? <p role="status">Consultando indicadores de la clínica…</p> :
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <KpiCard
           title="Actividad de agenda"
           sourceLabel="Agenda"
           envelope={kpis.agendaActivity}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">{data.total}</p>
-              <p className="font-mono text-xs text-ink-muted">
-                PROGRAMADA: {data.byStatus.PROGRAMADA} · CONFIRMADA: {data.byStatus.CONFIRMADA} · COMPLETADA: {data.byStatus.COMPLETADA} · CANCELADA: {data.byStatus.CANCELADA}
-              </p>
-            </div>
+            <BiVerticalBarChart
+              ariaLabel="Actividad de agenda de la clínica por estado"
+              defaultColor="#0f766e"
+              bars={[
+                { label: 'Prog.', value: data.byStatus.PROGRAMADA, color: '#3b82f6' },
+                { label: 'Conf.', value: data.byStatus.CONFIRMADA, color: '#0284c7' },
+                { label: 'Curso', value: data.byStatus.EN_CURSO, color: '#0ea5e9' },
+                { label: 'Compl.', value: data.byStatus.COMPLETADA, color: '#0f766e' },
+                { label: 'Canc.', value: data.byStatus.CANCELADA, color: '#dc2626' },
+                { label: 'Inasist.', value: data.byStatus.NO_ASISTIO, color: '#d97706' },
+              ]}
+            />
           )}
         />
 
@@ -345,19 +477,20 @@ export function ClinicBiPage() {
           hint="Contabiliza atenciones finalizadas dentro del periodo seleccionado."
           envelope={kpis.completedConsultations}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
+            <div className="space-y-4">
               <p className="font-mono text-3xl font-bold text-ink tabular-nums">{data.total}</p>
-              {data.bySpecialist.length > 0 ? (
-                <ul className="space-y-0.5 font-mono text-xs text-ink-muted">
-                  {data.bySpecialist.map((s) => (
-                    <li key={s.specialistName}>
-                      {identityDirectory?.accounts.find(account => account.id === s.specialistName)?.fullName ?? s.specialistName}: {s.count}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-ink-muted">Sin atenciones finalizadas en el periodo.</p>
-              )}
+              <BiHorizontalBarList
+                defaultColor="#0f766e"
+                emptyMessage="Sin atenciones finalizadas en el periodo."
+                items={data.bySpecialist.map((s) => ({
+                  label:
+                    identityDirectory?.accounts.find((account) => account.id === s.specialistName)
+                      ?.fullName ?? s.specialistName,
+                  value: s.count,
+                  formattedValue: `${s.count}`,
+                  color: '#0f766e',
+                }))}
+              />
             </div>
           )}
         />
@@ -368,17 +501,31 @@ export function ClinicBiPage() {
           hint="Desglose de cobros registrados en el periodo por método de pago."
           envelope={kpis.recordedPayments}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-2xl font-bold text-ink tabular-nums">
-                {formatMxn(data.totalMxn)}
-              </p>
-              <p className="font-mono text-xs text-ink-muted">
-                {data.paymentCount} cobro(s) | {PAYMENT_METHOD_LABELS.EFECTIVO}:{' '}
-                {formatMxn(data.byMethod.EFECTIVO)} | {PAYMENT_METHOD_LABELS.TARJETA}:{' '}
-                {formatMxn(data.byMethod.TARJETA)} | {PAYMENT_METHOD_LABELS.TRANSFERENCIA}:{' '}
-                {formatMxn(data.byMethod.TRANSFERENCIA)}
-              </p>
-            </div>
+            <BiDonutChart
+              ariaLabel="Distribución de cobros por método de pago"
+              centerValue={formatMxn(data.totalMxn)}
+              centerLabel={`${data.paymentCount} cobro(s)`}
+              segments={[
+                {
+                  label: PAYMENT_METHOD_LABELS.EFECTIVO,
+                  value: data.byMethod.EFECTIVO,
+                  formattedValue: formatMxn(data.byMethod.EFECTIVO),
+                  color: '#0f766e',
+                },
+                {
+                  label: PAYMENT_METHOD_LABELS.TARJETA,
+                  value: data.byMethod.TARJETA,
+                  formattedValue: formatMxn(data.byMethod.TARJETA),
+                  color: '#1e3a8a',
+                },
+                {
+                  label: PAYMENT_METHOD_LABELS.TRANSFERENCIA,
+                  value: data.byMethod.TRANSFERENCIA,
+                  formattedValue: formatMxn(data.byMethod.TRANSFERENCIA),
+                  color: '#0284c7',
+                },
+              ]}
+            />
           )}
         />
 
@@ -388,17 +535,88 @@ export function ClinicBiPage() {
           hint="Resumen de cortes preparados, observados y confirmados en el periodo."
           envelope={kpis.cutsStatus}
           renderData={(data) => (
-            <div className="space-y-2 text-sm">
-              <p className="font-mono text-3xl font-bold text-ink tabular-nums">
-                {data.totalCuts} corte(s)
-              </p>
+            <div className="space-y-3">
+              <BiVerticalBarChart
+                ariaLabel="Estado de cortes de especialistas"
+                defaultColor="#0f766e"
+                bars={[
+                  { label: 'Preparado', value: data.preparadoCount, color: '#0284c7' },
+                  { label: 'Observado', value: data.observadoCount, color: '#d97706' },
+                  { label: 'Confirmado', value: data.confirmadoCount, color: '#0f766e' },
+                ]}
+              />
               <p className="font-mono text-xs text-ink-muted">
-                PREPARADO: {data.preparadoCount} · OBSERVADO: {data.observadoCount} (
-                {formatMxn(data.observedAmountMxn)}) · CONFIRMADO: {data.confirmadoCount} (
-                {formatMxn(data.confirmedAmountMxn)})
+                Observado: {formatMxn(data.observedAmountMxn)} · Confirmado:{' '}
+                {formatMxn(data.confirmedAmountMxn)}
               </p>
             </div>
           )}
+        />
+
+        <KpiCard
+          title="Tasa de asistencia y cancelación"
+          sourceLabel="Agenda (derivado)"
+          hint="Proporción de citas completadas, canceladas e inasistencias sobre el total del periodo."
+          envelope={kpis.agendaActivity}
+          renderData={(data) => {
+            const total = data.total
+            const active =
+              data.byStatus.PROGRAMADA + data.byStatus.CONFIRMADA + data.byStatus.EN_CURSO
+            const pct = total > 0 ? `${((data.byStatus.COMPLETADA / total) * 100).toFixed(0)}%` : '0%'
+            return (
+              <BiDonutChart
+                ariaLabel="Tasa de asistencia y cancelación en la clínica"
+                centerValue={pct}
+                centerLabel="Asistencia"
+                segments={[
+                  { label: 'Completadas', value: data.byStatus.COMPLETADA, color: '#0f766e' },
+                  { label: 'Programadas / Curso', value: active, color: '#3b82f6' },
+                  { label: 'Canceladas', value: data.byStatus.CANCELADA, color: '#dc2626' },
+                  { label: 'Inasistencias', value: data.byStatus.NO_ASISTIO, color: '#d97706' },
+                ]}
+              />
+            )
+          }}
+        />
+
+        <KpiCard
+          title="Ticket promedio por consulta cobrada"
+          sourceLabel="Cobranza (derivado)"
+          hint="Importe promedio por cobro registrado en el periodo."
+          envelope={kpis.recordedPayments}
+          renderData={(data) => {
+            const avg = data.paymentCount > 0 ? data.totalMxn / data.paymentCount : 0
+            return (
+              <div className="space-y-4">
+                <p className="font-mono text-3xl font-bold text-ink tabular-nums">
+                  {formatMxn(avg)}
+                </p>
+                <BiHorizontalBarList
+                  defaultColor="#0f766e"
+                  items={[
+                    {
+                      label: PAYMENT_METHOD_LABELS.EFECTIVO,
+                      value: data.byMethod.EFECTIVO,
+                      formattedValue: formatMxn(data.byMethod.EFECTIVO),
+                      color: '#0f766e',
+                    },
+                    {
+                      label: PAYMENT_METHOD_LABELS.TARJETA,
+                      value: data.byMethod.TARJETA,
+                      formattedValue: formatMxn(data.byMethod.TARJETA),
+                      color: '#1e3a8a',
+                    },
+                    {
+                      label: PAYMENT_METHOD_LABELS.TRANSFERENCIA,
+                      value: data.byMethod.TRANSFERENCIA,
+                      formattedValue: formatMxn(data.byMethod.TRANSFERENCIA),
+                      color: '#0284c7',
+                    },
+                  ]}
+                />
+              </div>
+            )
+          }}
         />
       </div>}
 

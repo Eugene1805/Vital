@@ -97,7 +97,7 @@ export function ModalDialog({
       aria-describedby={description ? descId : undefined}
       closedby={!dismissible ? 'none' : closeOnBackdrop ? 'any' : 'closerequest'}
       onCancel={event => { if (!dismissible) event.preventDefault() }}
-      className="shadow-xl"
+      className="fixed inset-0 m-auto h-fit shadow-xl"
     >
       <div className="flex max-h-[inherit] flex-col">
         <div className="flex items-start justify-between gap-4 border-b border-divider px-5 py-4">

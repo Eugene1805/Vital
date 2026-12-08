@@ -419,7 +419,7 @@ export function defaultRouteForRole(role: OrgRole): string {
     case 'ADMIN_CLINICA':
       return '/admin/staff'
     case 'AUXILIAR':
-      return '/admin/patients'
+      return '/admin/workspace'
     case 'ESPECIALISTA':
       return '/clinical/records'
   }

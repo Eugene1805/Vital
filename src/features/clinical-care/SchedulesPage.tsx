@@ -5,7 +5,10 @@ import {
   BTN_DANGER,
   BTN_PRIMARY,
   INPUT_CLASS,
+  PageHeader,
+  SectionCard,
 } from '../../design-system/FormPrimitives.tsx'
+import { ClockIcon } from '../../design-system/Icons.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import type {
   Appointment,
@@ -650,23 +653,24 @@ export function SchedulesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-divider pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium text-clinical">
-            Horarios y disponibilidad
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-ink sm:text-3xl">
-            {isSpecialistSelf
-              ? 'Mi disponibilidad'
-              : 'Horarios y cierres de la clínica'}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {isSpecialistSelf
-              ? 'Configura tus turnos semanales y tus días no laborables. Los cambios que afecten citas futuras activas quedan bloqueados.'
-              : 'Define el horario general de la clínica, registra días de cierre general y consulta la disponibilidad de cada especialista.'}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={
+          isSpecialistSelf
+            ? [{ label: 'Espacio clínico' }, { label: 'Disponibilidad' }]
+            : [{ label: 'Administración' }, { label: 'Horarios' }]
+        }
+        icon={<ClockIcon className="h-5 w-5" />}
+        title={
+          isSpecialistSelf
+            ? 'Mi disponibilidad'
+            : 'Horarios y cierres de la clínica'
+        }
+        description={
+          isSpecialistSelf
+            ? 'Configura tus turnos semanales y tus días no laborables. Los cambios que afecten citas futuras activas quedan bloqueados.'
+            : 'Define el horario general de la clínica, registra días de cierre general y consulta la disponibilidad de cada especialista.'
+        }
+      />
 
       {banner ? (
         <AlertBanner
@@ -681,18 +685,11 @@ export function SchedulesPage() {
       ) : null}
 
       {/* Horario base de la clínica */}
-      <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-ink">
-              Horario de la clínica {isSpecialistSelf ? '(solo consulta)' : ''}
-            </h2>
-            <p className="text-xs text-ink-muted">
-              Aplica a los especialistas que no tienen un horario propio configurado.
-              {clinicUpdatedInfo ? ` Último cambio: ${clinicUpdatedInfo}.` : ''}
-            </p>
-          </div>
-          {!isSpecialistSelf ? (
+      <SectionCard
+        title={`Horario de la clínica ${isSpecialistSelf ? '(solo consulta)' : ''}`}
+        description={`Aplica a los especialistas que no tienen un horario propio configurado.${clinicUpdatedInfo ? ` Último cambio: ${clinicUpdatedInfo}.` : ''}`}
+        actions={
+          !isSpecialistSelf ? (
             <button
               type="button"
               disabled={submitting}
@@ -701,27 +698,23 @@ export function SchedulesPage() {
             >
               Guardar horario de la clínica
             </button>
-          ) : null}
-        </div>
-
+          ) : undefined
+        }
+      >
         <WeeklySlotsEditor
           slots={clinicSlotsDraft}
           onChange={setClinicSlotsDraft}
           idPrefix="clinic-sched"
           disabled={isSpecialistSelf}
         />
-      </section>
+      </SectionCard>
 
       {/* Días de cierre general de la clínica */}
-      <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
-        <div>
-          <h2 className="text-lg font-bold text-ink">
-            Días de cierre de la clínica {isSpecialistSelf ? '(solo consulta)' : ''}
-          </h2>
-          <p className="text-xs text-ink-muted">
-            Cada cierre aplica a toda la clínica durante el día completo (GMT-6). No se puede cerrar un día que ya tenga citas activas programadas.
-          </p>
-        </div>
+      <SectionCard
+        title={`Días de cierre de la clínica ${isSpecialistSelf ? '(solo consulta)' : ''}`}
+        description="Cada cierre aplica a toda la clínica durante el día completo (GMT-6). No se puede cerrar un día que ya tenga citas activas programadas."
+      >
+        <div className="space-y-4">
 
         {!isSpecialistSelf ? (
           <form
@@ -794,25 +787,23 @@ export function SchedulesPage() {
             ))}
           </ul>
         )}
-      </section>
+        </div>
+      </SectionCard>
 
       {/* Horario por especialista */}
-      <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-ink">
-              {isSpecialistSelf
-                ? 'Mi horario semanal'
-                : 'Disponibilidad por especialista (solo consulta)'}
-            </h2>
-            <p className="text-xs text-ink-muted">
-              {isSpecialistSelf
-                ? 'Define tus días y horarios de atención, o conserva el horario general de la clínica.'
-                : 'Consulta el horario configurado por cada especialista. Solo cada especialista edita su propia disponibilidad.'}
-            </p>
-          </div>
-
-          {!isSpecialistSelf ? (
+      <SectionCard
+        title={
+          isSpecialistSelf
+            ? 'Mi horario semanal'
+            : 'Disponibilidad por especialista (solo consulta)'
+        }
+        description={
+          isSpecialistSelf
+            ? 'Define tus días y horarios de atención, o conserva el horario general de la clínica.'
+            : 'Consulta el horario configurado por cada especialista. Solo cada especialista edita su propia disponibilidad.'
+        }
+        actions={
+          !isSpecialistSelf ? (
             <div className="min-w-64">
               <label htmlFor="schedule-spec-select" className="block text-xs font-semibold text-ink">
                 Especialista seleccionado
@@ -821,7 +812,7 @@ export function SchedulesPage() {
                 id="schedule-spec-select"
                 value={targetSpecialistId}
                 onChange={(e) => setSelectedSpecialistId(e.target.value)}
-                className="mt-1 w-full rounded-md border bg-surface px-3 py-2 text-sm"
+                className={INPUT_CLASS}
               >
                 {activeSpecialists.map((spec) => (
                   <option key={spec.id} value={spec.id}>
@@ -830,8 +821,10 @@ export function SchedulesPage() {
                 ))}
               </select>
             </div>
-          ) : null}
-        </div>
+          ) : undefined
+        }
+      >
+        <div className="space-y-4">
 
         <label className="flex items-center gap-2.5 text-sm font-medium text-ink">
           <input
@@ -876,22 +869,23 @@ export function SchedulesPage() {
             </button>
           </div>
         ) : null}
-      </section>
+        </div>
+      </SectionCard>
 
       {/* Excepciones por fecha */}
-      <section className="rounded-lg border border-divider bg-surface p-5 space-y-4">
-        <div>
-          <h2 className="text-lg font-bold text-ink">
-            {isSpecialistSelf
-              ? 'Mis días no laborables y jornadas especiales'
-              : 'Excepciones del especialista (solo consulta)'}
-          </h2>
-          <p className="text-xs text-ink-muted">
-            {isSpecialistSelf
-              ? 'Registra días en los que no atenderás o un horario distinto para una fecha específica. Si hay citas activas, primero deberán reprogramarse.'
-              : 'Excepciones próximas registradas por el especialista seleccionado.'}
-          </p>
-        </div>
+      <SectionCard
+        title={
+          isSpecialistSelf
+            ? 'Mis días no laborables y jornadas especiales'
+            : 'Excepciones del especialista (solo consulta)'
+        }
+        description={
+          isSpecialistSelf
+            ? 'Registra días en los que no atenderás o un horario distinto para una fecha específica. Si hay citas activas, primero deberán reprogramarse.'
+            : 'Excepciones próximas registradas por el especialista seleccionado.'
+        }
+      >
+        <div className="space-y-4">
 
         {isSpecialistSelf ? (
           <form onSubmit={handleSaveException} className="grid gap-3 rounded-md border border-divider bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1015,17 +1009,15 @@ export function SchedulesPage() {
             ))}
           </ul>
         )}
-      </section>
+        </div>
+      </SectionCard>
 
       {/* Próximas citas en solo lectura para Especialista */}
       {isSpecialistSelf ? (
-        <section className="rounded-lg border border-divider bg-surface p-5 space-y-3">
-          <div>
-            <h2 className="text-lg font-bold text-ink">Mis citas programadas (solo consulta)</h2>
-            <p className="text-xs text-ink-muted">
-              Solo el personal auxiliar vinculado puede programar, reprogramar o actualizar citas.
-            </p>
-          </div>
+        <SectionCard
+          title="Mis citas programadas (solo consulta)"
+          description="Solo el personal auxiliar vinculado puede programar, reprogramar o actualizar citas."
+        >
 
           {authMode === 'identity' ? (
             liveOwnAppointments.length === 0 ? (
@@ -1080,7 +1072,7 @@ export function SchedulesPage() {
               })}
             </ul>
           )}
-        </section>
+        </SectionCard>
       ) : null}
     </div>
   )

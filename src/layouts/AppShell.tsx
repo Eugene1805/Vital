@@ -24,19 +24,19 @@ interface AppShellProps {
 
 const HEADER_THEME: Record<AppShellProps['accent'], string> = {
   platform: 'bg-platform text-white',
-  admin: 'bg-admin-bar text-white',
+  admin: 'bg-clinical text-white',
   clinical: 'bg-clinical text-white',
 }
 
 const SUBNAV_ACTIVE_THEME: Record<AppShellProps['accent'], string> = {
   platform: 'border-b-2 border-platform bg-blue-50/70 text-platform font-semibold',
-  admin: 'border-b-2 border-admin-bar bg-slate-100 text-ink font-semibold',
+  admin: 'border-b-2 border-clinical bg-teal-50/70 text-clinical font-semibold',
   clinical: 'border-b-2 border-clinical bg-teal-50/70 text-clinical font-semibold',
 }
 
 const MOBILE_ACTIVE_THEME: Record<AppShellProps['accent'], string> = {
   platform: 'bg-white text-platform font-semibold',
-  admin: 'bg-white text-admin-bar font-semibold',
+  admin: 'bg-white text-clinical font-semibold',
   clinical: 'bg-white text-clinical font-semibold',
 }
 
@@ -307,7 +307,7 @@ export function AppShell({
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-4 py-3 text-sm transition-colors ${
+                    `inline-flex min-h-14 items-center gap-2 whitespace-nowrap px-5 py-3.5 text-sm sm:text-[15px] transition-colors ${
                       isActive
                         ? SUBNAV_ACTIVE_THEME[accent]
                         : 'border-b-2 border-transparent text-ink-muted hover:bg-slate-50 hover:text-ink'
@@ -411,12 +411,27 @@ export function AppShell({
       </ModalDialog>
 
       <footer className="border-t border-divider bg-surface px-4 py-3 text-xs text-ink-muted sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-7xl flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
           <span>Vital · Sistema de gestión clínica</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-            <span>Operación aislada por clínica</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span>
+              Soporte técnico de plataforma:{' '}
+              <a
+                href="mailto:soporte@vital.plataforma"
+                className="font-semibold text-ink hover:text-clinical hover:underline"
+              >
+                soporte@vital.plataforma
+              </a>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+              <span>
+                {accent === 'platform'
+                  ? 'Gobernanza global de plataforma'
+                  : 'Operación aislada por clínica'}
+              </span>
+            </span>
+          </div>
         </div>
       </footer>
     </div>

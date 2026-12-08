@@ -458,10 +458,17 @@ export function BillingHubPage() {
     } else {
       seedDefaultDraftItems()
     }
+    const resolvedEnc = billableEncounters.find(
+      (b) => b.encounterId.toLowerCase() === encounterId.toLowerCase(),
+    )
+    const liveLabel = resolvedEnc
+      ? `${resolvedEnc.patientFullName} (${resolvedEnc.patientCode})`
+      : 'Atención finalizada'
+
     setChargeModalError(null)
     setChargeTarget({
       encounterId: toBillingEncounterUuid(encounterId),
-      encounterLabel: integratedProfile ? encounterId : resolveEncounterDisplayBff(encounterId, encounters).displayId,
+      encounterLabel: integratedProfile ? liveLabel : resolveEncounterDisplayBff(encounterId, encounters).displayId,
     })
   }
 
@@ -1324,14 +1331,38 @@ export function BillingHubPage() {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-clinical">
-                                {!integratedProfile && patient.patientCode}
-                              </span>
-                              {integratedProfile ? <Link to={'/admin/patients/' + sheet.patientId}>Ficha del paciente</Link> :
-                                <span className="font-bold text-ink">{patient.fullName}</span>}
-                              <span className="font-mono text-xs text-ink-muted">
-                                ({integratedProfile ? sheet.encounterId : encMeta.displayId})
-                              </span>
+                              {integratedProfile ? (
+                                (() => {
+                                  const matched = billableEncounters.find(
+                                    (b) => b.encounterId.toLowerCase() === sheet.encounterId.toLowerCase(),
+                                  )
+                                  return (
+                                    <>
+                                      {matched ? (
+                                        <span className="font-mono text-xs font-bold text-clinical">
+                                          {matched.patientCode}
+                                        </span>
+                                      ) : null}
+                                      <Link
+                                        to={'/admin/patients/' + sheet.patientId}
+                                        className="font-bold text-clinical hover:underline"
+                                      >
+                                        {matched ? matched.patientFullName : 'Ver ficha del paciente'}
+                                      </Link>
+                                    </>
+                                  )
+                                })()
+                              ) : (
+                                <>
+                                  <span className="font-mono text-xs font-bold text-clinical">
+                                    {patient.patientCode}
+                                  </span>
+                                  <span className="font-bold text-ink">{patient.fullName}</span>
+                                  <span className="font-mono text-xs text-ink-muted">
+                                    ({encMeta.displayId})
+                                  </span>
+                                </>
+                              )}
                             </div>
                             <p className="mt-1 text-xs text-ink-muted">
                               Especialista: <strong className="text-ink">{integratedProfile ? specialistName(sheet.specialistId) : specialist.fullName}</strong>
@@ -1507,8 +1538,25 @@ export function BillingHubPage() {
                                 </th>
                                 <td data-label="Paciente y especialista">
                                   <p className="font-semibold text-ink">
-                                    {integratedProfile ? <Link to={'/admin/patients/' + pay.patientId}>Ficha del paciente</Link> :
-                                      `${patient.patientCode} · ${patient.fullName}`}
+                                    {integratedProfile ? (
+                                      (() => {
+                                        const matched = billableEncounters.find(
+                                          (b) => b.encounterId.toLowerCase() === pay.encounterId.toLowerCase(),
+                                        )
+                                        return (
+                                          <Link
+                                            to={'/admin/patients/' + pay.patientId}
+                                            className="text-clinical hover:underline"
+                                          >
+                                            {matched
+                                              ? `${matched.patientCode} · ${matched.patientFullName}`
+                                              : 'Ver ficha del paciente'}
+                                          </Link>
+                                        )
+                                      })()
+                                    ) : (
+                                      `${patient.patientCode} · ${patient.fullName}`
+                                    )}
                                   </p>
                                   <p className="text-xs text-ink-muted">
                                     {integratedProfile ? specialistName(pay.specialistId) : specialist.fullName} · Cobró: {pay.collectedByName}
@@ -1780,7 +1828,7 @@ export function BillingHubPage() {
       {/* Modal Gestionar cargos */}
       <ModalDialog
         open={Boolean(chargeTarget)}
-        title={`Gestionar cargos y consumos (${chargeTarget?.encounterLabel ?? ''})`}
+        title={`Gestionar cargos y consumos · ${chargeTarget?.encounterLabel ?? ''}`}
         description="Guarda los conceptos en estado ABIERTA. No equivale a control físico de inventario."
         onClose={() => setChargeTarget(null)}
       >

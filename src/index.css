@@ -113,6 +113,7 @@
     inset: 0;
     overscroll-behavior: contain;
     margin: auto;
+    block-size: fit-content;
     max-inline-size: min(42rem, calc(100vw - 1.5rem));
     max-block-size: calc(100dvh - 2rem);
     inline-size: 100%;
