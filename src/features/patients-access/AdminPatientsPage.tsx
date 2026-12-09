@@ -1,18 +1,17 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
-import { formatDateGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateGmt6 } from '../../design-system/gmt6.ts'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import {
   evaluateObjectAccess,
-  getActiveGrantForPatient,
   isInAuxiliaryOrdinaryScope,
 } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 
 export function AdminPatientsPage() {
-  const { currentUser, currentTenant, patients, records, accounts, grants } = useMockStore()
+  const { currentUser, currentTenant, patients, records, accounts } = useMockStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [assignmentFilter, setAssignmentFilter] = useState<'ALL' | 'ASSIGNED' | 'PENDING'>('ALL')
   const [viewMode, setViewMode] = useState<DataViewMode>('ready')
@@ -21,13 +20,10 @@ export function AdminPatientsPage() {
 
   if (!currentUser || !currentTenant) return null
 
-  const nowIso = nowGmt6Iso()
   const canCreatePatient = evaluateObjectAccess({
     actor: currentUser,
     tenant: currentTenant,
     operation: 'PATIENT_CREATE',
-    grants,
-    nowIsoGmt6: nowIso,
   }).allowed
 
   const tenantPatients = patients.filter((p) => p.tenantId === currentTenant.id)
@@ -40,8 +36,6 @@ export function AdminPatientsPage() {
         patient,
         record,
         operation: 'PATIENT_ADMIN_READ',
-        grants,
-        nowIsoGmt6: nowIso,
       })
       return { patient, record, allowed: readDecision.allowed }
     })
@@ -83,17 +77,10 @@ export function AdminPatientsPage() {
       </div>
 
       {currentUser.role === 'AUXILIAR' ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-blue-300 bg-info-bg p-4 text-sm text-info-ink sm:flex-row sm:items-center sm:justify-between">
+        <div className="rounded-lg border border-blue-300 bg-info-bg p-4 text-sm text-info-ink">
           <p>
-            Solo aparecen pacientes de tus especialistas vinculados (ámbito ordinario), pacientes con
-            permiso excepcional vigente o expedientes pendientes de asignación inicial.
+            Solo aparecen pacientes de tus especialistas vinculados vigentes o expedientes pendientes de asignación inicial.
           </p>
-          <Link
-            to="/admin/exceptional-access"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-blue-800 bg-surface px-3.5 py-2 text-xs font-semibold text-info-ink hover:bg-blue-50"
-          >
-            Solicitar acceso excepcional
-          </Link>
         </div>
       ) : null}
 
@@ -177,17 +164,7 @@ export function AdminPatientsPage() {
         <StateView
           mode="empty"
           title="Sin pacientes visibles con estos filtros"
-          message="Cambia los filtros o solicita acceso excepcional si necesitas consultar otro paciente de la clínica."
-          action={
-            currentUser.role === 'AUXILIAR' ? (
-              <Link
-                to="/admin/exceptional-access"
-                className="inline-flex min-h-11 items-center rounded-md bg-clinical px-4 py-2 text-sm font-semibold text-white hover:bg-clinical-hover"
-              >
-                Ir a acceso excepcional
-              </Link>
-            ) : undefined
-          }
+          message="Cambia los filtros o verifica con el Administrador de Clínica tus vínculos con especialistas."
         />
       ) : (
         <div
@@ -215,10 +192,6 @@ export function AdminPatientsPage() {
                 const primary = record.primarySpecialistId
                   ? accounts.find((a) => a.id === record.primarySpecialistId)
                   : undefined
-                const activeGrant =
-                  currentUser.role === 'AUXILIAR'
-                    ? getActiveGrantForPatient(currentUser, patient.id, grants, nowIso)
-                    : undefined
                 const isOrdinary =
                   currentUser.role === 'AUXILIAR' && isInAuxiliaryOrdinaryScope(currentUser, record)
 
@@ -256,8 +229,6 @@ export function AdminPatientsPage() {
                         <span className="text-xs text-ink-muted">Administración de clínica</span>
                       ) : isOrdinary ? (
                         <StatusBadge tone="positive" label="Ámbito ordinario" />
-                      ) : activeGrant ? (
-                        <StatusBadge tone="info" label="Acceso excepcional vigente" />
                       ) : (
                         <StatusBadge tone="warning" label="Pendiente asignación inicial" />
                       )}

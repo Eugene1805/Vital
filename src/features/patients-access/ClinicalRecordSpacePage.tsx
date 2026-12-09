@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { formatDateGmt6, formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateGmt6, formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { LockIcon, RxIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
@@ -69,7 +69,6 @@ export function ClinicalRecordSpacePage() {
     prescriptionApiUrl,
     patients,
     records,
-    grants,
     preparations,
     encounters,
     historyEntries,
@@ -131,7 +130,6 @@ export function ClinicalRecordSpacePage() {
     error: string | null
   } | null>(null)
 
-  const nowIso = nowGmt6Iso()
   const record = currentTenant
     ? records.find((r) => r.id === id && r.tenantId === currentTenant.id)
     : undefined
@@ -145,8 +143,6 @@ export function ClinicalRecordSpacePage() {
           patient,
           record,
           operation: 'CLINICAL_RECORD_READ',
-          grants,
-          nowIsoGmt6: nowIso,
         })
       : { allowed: false as const, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
 

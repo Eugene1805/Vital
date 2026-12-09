@@ -288,7 +288,7 @@ export const KNOWN_SEEDED_ENCOUNTERS: KnownSeededEncounterOption[] = [
     mockId: 'enc-0104-1',
     patientId: 'pat-norte-0104',
     specialistId: 'acc-norte-salazar',
-    label: 'enc-0104-1 (PAT-0104 · Cobertura excepcional · FINALIZADA)',
+    label: 'enc-0104-1 (PAT-0104 · Dr. Mateo Salazar · FINALIZADA)',
   },
   {
     encounterId: '40000000-0000-0000-0000-000000000105',

@@ -121,12 +121,12 @@ describe('billingClient helpers y contrato HTTP', () => {
     assert.equal(draftNoteFinalized.encounterStatus, 'FINALIZADA')
     assert.equal(draftNoteFinalized.noteStatus, 'BORRADOR')
 
-    const exceptional = resolveEncounterDisplayBff(
+    const unmappedEncounter = resolveEncounterDisplayBff(
       '40000000-0000-0000-0000-000000000104',
       INITIAL_ENCOUNTERS,
     )
-    assert.equal(exceptional.displayId, 'enc-0104-1')
-    assert.equal(exceptional.encounterStatus, 'FINALIZADA')
+    assert.equal(unmappedEncounter.displayId, 'enc-0104-1')
+    assert.equal(unmappedEncounter.encounterStatus, 'FINALIZADA')
 
     const openEncounter = resolveEncounterDisplayBff(
       '40000000-0000-0000-0000-000000000105',

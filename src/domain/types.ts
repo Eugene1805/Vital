@@ -18,23 +18,6 @@ export type RouteScope =
   | 'CLINIC_AUXILIAR'
   | 'CLINIC_CLINICAL'
 
-export type ExceptionalOperation =
-  | 'VIEW_ADMIN_SUMMARY'
-  | 'UPDATE_ADMIN_DATA'
-  | 'PREPARE_PATIENT'
-  | 'UPLOAD_STUDY_PDF'
-  | 'MANAGE_APPOINTMENTS'
-  | 'MANAGE_BILLING'
-
-export type ExceptionalDurationMonths = 1 | 3 | 6 | 12
-
-export type ExceptionalRequestStatus =
-  | 'PENDIENTE'
-  | 'APROBADA'
-  | 'RECHAZADA'
-  | 'REVOCADA'
-  | 'VENCIDA'
-
 export interface PatientAdminRecord {
   id: string
   tenantId: string
@@ -87,30 +70,6 @@ export interface ClinicalRecord {
   criticalAllergies: string[]
   chronicConditions: string[]
   notesPreview: ClinicalNotePreview[]
-}
-
-export interface ExceptionalAccessGrant {
-  id: string
-  tenantId: string
-  requesterAccountId: string
-  requesterName: string
-  patientId: string
-  patientCode: string
-  patientFullName: string
-  patientBirthYear: number
-  requestedOperations: ExceptionalOperation[]
-  approvedOperations: ExceptionalOperation[]
-  reason: string
-  requestedMonths: ExceptionalDurationMonths
-  approvedMonths: number | null
-  status: ExceptionalRequestStatus
-  requestedAtGmt6: string
-  resolvedByName: string | null
-  resolvedAtGmt6: string | null
-  resolutionNote: string | null
-  expiresAtGmt6: string | null
-  revokedByName: string | null
-  revokedAtGmt6: string | null
 }
 
 export interface RestrictedPatientSearchHit {

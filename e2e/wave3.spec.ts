@@ -166,7 +166,7 @@ test.describe('Vital Oleada 3 E2E', () => {
     expect(errors).toEqual([])
   })
 
-  test('CU-04 y CU-07: validación PDF auxiliar, bloqueo sin atribución y vista previa/anulación de receta', async ({
+  test('RF-17 y CU-16: validación PDF especialista, bloqueo de carga auxiliar, bloqueo sin atribución y vista previa/anulación de receta', async ({
     page,
   }) => {
     const errors = trackBrowserErrors(page)
@@ -181,31 +181,10 @@ test.describe('Vital Oleada 3 E2E', () => {
     await martaAdminRow.getByRole('link', { name: 'Abrir ficha administrativa' }).click()
     await expect(page).toHaveURL(/\/admin\/patients\/pat-norte-0101$/)
 
-    // CU-04: rechazar no-PDF y aceptar PDF sin exponer notas clínicas
-    await page.getByRole('button', { name: 'Cargar estudio PDF' }).click()
-    const uploadDialog = page.locator('dialog[open]')
-    await expect(uploadDialog).toBeVisible()
+    // RF-17: el auxiliar puede consultar/descargar estudios autorizados pero tiene prohibida la carga
+    await expect(page.getByRole('button', { name: 'Cargar estudio PDF' })).toHaveCount(0)
 
-    await uploadDialog.locator('#admin-study-title').fill('Archivo no permitido')
-    await uploadDialog.locator('#admin-study-file').setInputFiles({
-      name: 'archivo.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('contenido no pdf'),
-    })
-    await uploadDialog.getByRole('button', { name: 'Subir estudio PDF' }).click()
-    await expect(uploadDialog.getByRole('alert')).toContainText('Solo se admiten documentos en formato PDF')
-
-    await uploadDialog.locator('#admin-study-title').fill('Química sanguínea E2E')
-    await uploadDialog.locator('#admin-study-file').setInputFiles({
-      name: 'laboratorio-e2e.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4\n%Demo vital\n'),
-    })
-    await uploadDialog.getByRole('button', { name: 'Subir estudio PDF' }).click()
-    await expect(uploadDialog).toHaveCount(0)
-    await expect(page.getByText('laboratorio-e2e.pdf (1 KB)', { exact: true })).toBeVisible()
-
-    // CU-07 A1 / CU-14: Dr. Salazar sin atribución no puede emitir recetas
+    // CU-16: Dr. Salazar sin atribución no puede emitir recetas
     await switchDemoProfile(page, /Dr\. Salazar/)
     await expect(page).toHaveURL(/\/clinical\/records$/)
 
@@ -223,13 +202,29 @@ test.describe('Vital Oleada 3 E2E', () => {
     await page.getByRole('button', { name: 'Emitir receta' }).click()
     await expect(page.getByRole('alert').filter({ hasText: /atribución profesional/i })).toBeVisible()
 
-    // CU-07 + CU-04: Dra. Mendoza visualiza estudio cargado, vista previa RX y anula + duplica
+    // RF-17 + CU-16: Dra. Mendoza valida formato PDF, carga estudio, revisa vista previa RX y anula + duplica
     await switchDemoProfile(page, /Dra\. Mendoza/)
     await expect(page).toHaveURL(/\/clinical\/records$/)
 
     await page.locator('tbody tr', { hasText: 'PAT-0101' }).getByRole('link', { name: 'Abrir Espacio Clínico' }).click()
     await page.getByRole('tab', { name: /Estudios y recetas/i }).click()
 
+    await page.locator('#clin-study-title').fill('Archivo no permitido')
+    await page.locator('#clin-study-file').setInputFiles({
+      name: 'archivo.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('contenido no pdf'),
+    })
+    await page.getByRole('button', { name: 'Cargar estudio PDF' }).click()
+    await expect(page.getByRole('alert')).toContainText('Solo se admiten documentos en formato PDF')
+
+    await page.locator('#clin-study-title').fill('Química sanguínea E2E')
+    await page.locator('#clin-study-file').setInputFiles({
+      name: 'laboratorio-e2e.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%Demo vital\n'),
+    })
+    await page.getByRole('button', { name: 'Cargar estudio PDF' }).click()
     await expect(page.getByText('Química sanguínea E2E')).toBeVisible()
     const rxCard = page.locator('li', { hasText: 'RX-2026-0001' })
     await expect(rxCard).toBeVisible()

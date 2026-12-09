@@ -45,11 +45,11 @@ describe('agendaClient helpers y cruce BFF (D-AG-05)', () => {
     assert.equal(resolved.fullName, 'Elena Torres Morales')
     assert.equal(resolved.linkPatientId, 'pat-norte-0101')
 
-    const exceptionalOnly = resolvePatientDisplayBff(
+    const fallbackDisplay = resolvePatientDisplayBff(
       '30000000-0000-0000-0000-000000000104',
       INITIAL_PATIENTS,
     )
-    assert.equal(exceptionalOnly.patientCode, 'PAT-0104')
+    assert.equal(fallbackDisplay.patientCode, 'PAT-0104')
 
     const norteSpecs = resolveActiveSpecialistsBff('tenant-norte', null)
     assert.equal(norteSpecs.length, 2)

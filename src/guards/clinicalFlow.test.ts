@@ -10,7 +10,6 @@ import {
   INITIAL_ACCOUNTS,
   INITIAL_APPOINTMENTS,
   INITIAL_ENCOUNTERS,
-  INITIAL_GRANTS,
   INITIAL_PATIENTS,
   INITIAL_PREPARATIONS,
   INITIAL_PRESCRIPTIONS,
@@ -51,9 +50,38 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
   const pat0102 = INITIAL_PATIENTS.find((p) => p.id === 'pat-norte-0102')!
   const rec0102 = INITIAL_RECORDS.find((r) => r.id === 'rec-norte-0102')!
 
-  const nowIso = '2026-11-19T10:00:00-06:00'
+  it('CU-11: Agenda exige rol AUXILIAR con titular previo, detecta empalmes exactos y valida máquina de estados', () => {
+    expectDenied(
+      canScheduleAppointment(
+        adminNorte,
+        tenantNorte,
+        pat0101,
+        rec0101,
+        mendozaNorte,
+        '2026-11-20T12:00:00-06:00',
+        30,
+        'Intento administrativo',
+        INITIAL_APPOINTMENTS,
+      ),
+      'FORBIDDEN_AGENDA_ROLE',
+    )
 
-  it('CU-18: Agenda detecta empalmes exactos en GMT-6 y valida máquina de estados', () => {
+    const unassignedRecord = { ...rec0101, primarySpecialistId: null }
+    expectDenied(
+      canScheduleAppointment(
+        auxNorte,
+        tenantNorte,
+        pat0101,
+        unassignedRecord,
+        mendozaNorte,
+        '2026-11-20T12:00:00-06:00',
+        30,
+        'Paciente sin titular',
+        INITIAL_APPOINTMENTS,
+      ),
+      'PRIMARY_ASSIGNMENT_REQUIRED',
+    )
+
     const conflict = canScheduleAppointment(
       auxNorte,
       tenantNorte,
@@ -64,8 +92,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
       30,
       'Seguimiento empalmado',
       INITIAL_APPOINTMENTS,
-      INITIAL_GRANTS,
-      nowIso,
     )
     expectDenied(conflict, 'SCHEDULE_CONFLICT')
 
@@ -79,8 +105,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
       30,
       'Control cardiológico vespertino',
       INITIAL_APPOINTMENTS,
-      INITIAL_GRANTS,
-      nowIso,
     )
     assert.equal(validSlot.allowed, true)
 
@@ -91,9 +115,9 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
     )
   })
 
-  it('CU-19 + PC-04: Bloqueo por ámbito, bloqueo tras REVISADA y adenda append-only', () => {
+  it('CU-12: Bloqueo por ámbito, bloqueo tras REVISADA y adenda append-only', () => {
     expectDenied(
-      canCreatePreparation(auxNorte, tenantNorte, pat0102, rec0102, INITIAL_GRANTS, nowIso),
+      canCreatePreparation(auxNorte, tenantNorte, pat0102, rec0102),
       'OUT_OF_PREPARATION_SCOPE',
     )
 
@@ -117,14 +141,12 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         prepReviewed,
         'Rectificación de peso',
         'Paciente se pesó con abrigo',
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
   })
 
-  it('CU-03 + PC-04: Permite finalizar atención con nota en BORRADOR y protege borradores ajenos', () => {
+  it('CU-13: Permite finalizar atención con nota en BORRADOR y protege borradores ajenos', () => {
     const openEncounter: ClinicalEncounter = {
       ...INITIAL_ENCOUNTERS[1],
       id: 'enc-open-test',
@@ -140,8 +162,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         rec0101,
         openEncounter,
         '2026-11-19T10:45:00-06:00',
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
@@ -167,14 +187,21 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         closedNote,
         'Aclaración de frecuencia cardíaca',
         'Pulso en reposo medido a los 10 minutos: 70 lpm',
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
   })
 
-  it('CU-04: Valida formato PDF exclusivo, límite 10 MB y bloqueo de AdminClinica / fuera de ámbito', () => {
+  it('RF-17 / CU-17: Solo especialista habilitado carga estudios PDF; auxiliar y admin bloqueados de carga', () => {
+    const mendozaWithUpload = {
+      ...mendozaNorte,
+      permissions: { ...mendozaNorte.permissions, canUploadStudies: true },
+    }
+    const mendozaWithoutUpload = {
+      ...mendozaNorte,
+      permissions: { ...mendozaNorte.permissions, canUploadStudies: false },
+    }
+
     expectDenied(
       canUploadStudyPdf(
         adminNorte,
@@ -184,8 +211,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         'estudio.pdf',
         'application/pdf',
         120,
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'FORBIDDEN_STUDY_ROLE',
     )
@@ -196,47 +221,54 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         tenantNorte,
         pat0101,
         rec0101,
-        'laboratorio.txt',
-        'text/plain',
-        20,
-        INITIAL_GRANTS,
-        nowIso,
-      ),
-      'INVALID_PDF_FORMAT',
-    )
-
-    expectDenied(
-      canUploadStudyPdf(
-        auxNorte,
-        tenantNorte,
-        pat0102,
-        rec0102,
-        'perfil.pdf',
+        'biometria.pdf',
         'application/pdf',
-        180,
-        INITIAL_GRANTS,
-        nowIso,
+        340,
       ),
       'FORBIDDEN_STUDY_UPLOAD',
     )
 
-    assert.equal(
+    expectDenied(
       canUploadStudyPdf(
-        auxNorte,
+        mendozaWithoutUpload,
         tenantNorte,
         pat0101,
         rec0101,
         'biometria.pdf',
         'application/pdf',
         340,
-        INITIAL_GRANTS,
-        nowIso,
+      ),
+      'FORBIDDEN_STUDY_UPLOAD',
+    )
+
+    expectDenied(
+      canUploadStudyPdf(
+        mendozaWithUpload,
+        tenantNorte,
+        pat0101,
+        rec0101,
+        'laboratorio.txt',
+        'text/plain',
+        20,
+      ),
+      'INVALID_PDF_FORMAT',
+    )
+
+    assert.equal(
+      canUploadStudyPdf(
+        mendozaWithUpload,
+        tenantNorte,
+        pat0101,
+        rec0101,
+        'biometria.pdf',
+        'application/pdf',
+        340,
       ).allowed,
       true,
     )
   })
 
-  it('CU-07 + CU-14: Exige atribución profesional al emitir y motivo obligatorio al anular', () => {
+  it('CU-16: Exige atribución profesional al emitir y motivo obligatorio al anular', () => {
     const draftWithoutAttribution: Prescription = {
       ...INITIAL_PRESCRIPTIONS[0],
       id: 'rx-draft-salazar',
@@ -254,8 +286,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         rec0102,
         draftWithoutAttribution,
         draftWithoutAttribution.items,
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'PRESCRIPTION_PERMISSION_REQUIRED',
     )
@@ -274,15 +304,13 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         rec0101,
         draftMendoza,
         draftMendoza.items,
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
 
     const issuedRx = INITIAL_PRESCRIPTIONS[0]
     expectDenied(
-      canCancelPrescription(mendozaNorte, tenantNorte, pat0101, rec0101, issuedRx, '', INITIAL_GRANTS, nowIso),
+      canCancelPrescription(mendozaNorte, tenantNorte, pat0101, rec0101, issuedRx, ''),
       'CANCELLATION_REASON_REQUIRED',
     )
     assert.equal(
@@ -293,8 +321,6 @@ describe('Flujos clínicos y agenda de Oleada 3 (clinicalFlow)', () => {
         rec0101,
         issuedRx,
         'Ajuste de dosis por intolerancia gástrica',
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )

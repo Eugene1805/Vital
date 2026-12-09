@@ -14,7 +14,6 @@ import type {
   CutsStatusData,
   DocumentConsumptionData,
   EncounterChargeSheet,
-  ExceptionalAccessGrant,
   KpiEnvelope,
   PatientAdminRecord,
   PatientPayment,
@@ -26,7 +25,7 @@ import type {
   SpecialistCut,
   StaffAccount,
 } from '../domain/types.ts'
-import { getActiveGrantForOperation, isInAuxiliaryOrdinaryScope } from './objectAccess.ts'
+import { isInAuxiliaryOrdinaryScope } from './objectAccess.ts'
 
 function allow(): PolicyDecision {
   return { allowed: true }
@@ -109,12 +108,9 @@ function checkBillingTenantAndPatient(
 
 function hasEconomicOperationPermission(
   actor: StaffAccount,
-  patient: PatientAdminRecord,
   record: ClinicalRecord,
   encounter: ClinicalEncounter,
   allowEncounterSpecialist: boolean,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   if (actor.role === 'SUPER_ADMIN') {
     return deny('FORBIDDEN_BILLING_ROLE', 'El Administrador de Plataforma no opera cargos ni cobros de clínicas.')
@@ -123,18 +119,10 @@ function hasEconomicOperationPermission(
     return allow()
   }
   if (actor.role === 'AUXILIAR') {
-    const inOrdinary = isInAuxiliaryOrdinaryScope(actor, record)
-    const grant = getActiveGrantForOperation(
-      actor,
-      patient.id,
-      'MANAGE_BILLING',
-      grants,
-      nowIsoGmt6,
-    )
-    if (!inOrdinary && !grant) {
+    if (!isInAuxiliaryOrdinaryScope(actor, record)) {
       return deny(
         'OUT_OF_BILLING_SCOPE',
-        'No tienes ámbito ordinario ni permiso excepcional vigente para cobranza sobre este paciente.',
+        'No tienes ámbito vinculado vigente para cobranza sobre este paciente.',
       )
     }
     return allow()
@@ -163,20 +151,15 @@ export function canEditChargeSheet(
   record: ClinicalRecord | undefined,
   existingSheet: EncounterChargeSheet | undefined,
   items: ChargeLineItem[],
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const base = checkBillingTenantAndPatient(actor, tenant, encounter, patient, record)
   if (!base.allowed || !actor || !encounter || !patient || !record) return base
 
   const perm = hasEconomicOperationPermission(
     actor,
-    patient,
     record,
     encounter,
     true,
-    grants,
-    nowIsoGmt6,
   )
   if (!perm.allowed) return perm
 
@@ -214,20 +197,15 @@ export function canMarkChargeSheetReviewed(
   patient: PatientAdminRecord | undefined,
   record: ClinicalRecord | undefined,
   sheet: EncounterChargeSheet | undefined,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const base = checkBillingTenantAndPatient(actor, tenant, encounter, patient, record)
   if (!base.allowed || !actor || !encounter || !patient || !record) return base
 
   const perm = hasEconomicOperationPermission(
     actor,
-    patient,
     record,
     encounter,
     true,
-    grants,
-    nowIsoGmt6,
   )
   if (!perm.allowed) return perm
 
@@ -254,20 +232,15 @@ export function canReopenChargeSheet(
   patient: PatientAdminRecord | undefined,
   record: ClinicalRecord | undefined,
   sheet: EncounterChargeSheet | undefined,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const base = checkBillingTenantAndPatient(actor, tenant, encounter, patient, record)
   if (!base.allowed || !actor || !encounter || !patient || !record) return base
 
   const perm = hasEconomicOperationPermission(
     actor,
-    patient,
     record,
     encounter,
     true,
-    grants,
-    nowIsoGmt6,
   )
   if (!perm.allowed) return perm
 
@@ -297,20 +270,15 @@ export function canRecordFullPayment(
   sheet: EncounterChargeSheet | undefined,
   amountMxn: number,
   method: PaymentMethod,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const base = checkBillingTenantAndPatient(actor, tenant, encounter, patient, record)
   if (!base.allowed || !actor || !encounter || !patient || !record) return base
 
   const perm = hasEconomicOperationPermission(
     actor,
-    patient,
     record,
     encounter,
     false,
-    grants,
-    nowIsoGmt6,
   )
   if (!perm.allowed) return perm
 

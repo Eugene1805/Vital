@@ -858,7 +858,7 @@ export function AdminStaffPage() {
                 <span>Asignar responsable principal inicial en alta</span>
               </label>
             ) : null}
-            {role === (integratedProfile ? 'ESPECIALISTA' : 'AUXILIAR') ? (
+            {role === 'ESPECIALISTA' ? (
               <label className="flex items-center gap-2.5">
                 <input
                   type="checkbox"
@@ -1003,7 +1003,7 @@ export function AdminStaffPage() {
                   <span>Establecer responsable principal inicial</span>
                 </label>
               ) : null}
-              {editRole === (integratedProfile ? 'ESPECIALISTA' : 'AUXILIAR') ? (
+              {editRole === 'ESPECIALISTA' ? (
                 <label className="flex items-center gap-2.5">
                   <input
                     type="checkbox"

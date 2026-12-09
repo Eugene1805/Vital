@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { AlertBanner } from '../../design-system/FormPrimitives.tsx'
-import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { LockIcon, RxIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
@@ -50,7 +50,6 @@ function EncounterWorkspaceInner({
     prescriptionApiUrl,
     patients,
     records,
-    grants,
     appointments,
     preparations,
     encounters,
@@ -122,7 +121,6 @@ function EncounterWorkspaceInner({
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [cancelSubmitting, setCancelSubmitting] = useState(false)
 
-  const nowIso = nowGmt6Iso()
   const record = currentTenant
     ? records.find((r) => r.id === recordIdParam && r.tenantId === currentTenant.id)
     : undefined
@@ -136,8 +134,6 @@ function EncounterWorkspaceInner({
           patient,
           record,
           operation: 'CLINICAL_RECORD_READ',
-          grants,
-          nowIsoGmt6: nowIso,
         })
       : { allowed: false as const, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
 

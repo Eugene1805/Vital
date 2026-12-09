@@ -1,21 +1,19 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
-import { formatDateGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateGmt6 } from '../../design-system/gmt6.ts'
 import { StateView, type DataViewMode } from '../../design-system/StateView.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import { evaluateObjectAccess } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 
 export function ClinicalRecordsListPage() {
-  const { currentUser, currentTenant, patients, records, grants } = useMockStore()
+  const { currentUser, currentTenant, patients, records } = useMockStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [viewMode, setViewMode] = useState<DataViewMode>('ready')
   const tableHeadingId = useId()
 
   if (!currentUser || !currentTenant) return null
-
-  const nowIso = nowGmt6Iso()
 
   const authorizedEntries = records
     .filter((rec) => rec.tenantId === currentTenant.id)
@@ -27,8 +25,6 @@ export function ClinicalRecordsListPage() {
         patient,
         record,
         operation: 'CLINICAL_RECORD_READ',
-        grants,
-        nowIsoGmt6: nowIso,
       })
       return { record, patient, allowed: access.allowed }
     })

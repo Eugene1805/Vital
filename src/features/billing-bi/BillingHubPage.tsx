@@ -5,7 +5,7 @@ import {
   BTN_SECONDARY,
   PageHeader,
 } from '../../design-system/FormPrimitives.tsx'
-import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
+import { formatDateTimeGmt6, todayGmt6Date } from '../../design-system/gmt6.ts'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge, type BadgeTone } from '../../design-system/StatusBadge.tsx'
 import type {
@@ -23,10 +23,7 @@ import {
   formatMxn,
   summarizePaymentsByMethod,
 } from '../../guards/billingBi.ts'
-import {
-  getActiveGrantForOperation,
-  isInAuxiliaryOrdinaryScope,
-} from '../../guards/objectAccess.ts'
+import { isInAuxiliaryOrdinaryScope } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { listBillableEncounters, type BillableEncounterItem } from '../../services/clinicalClient.ts'
 import { integratedProfile } from '../../services/integratedProfile.ts'
@@ -184,7 +181,6 @@ export function BillingHubPage() {
     accounts,
     patients,
     records,
-    grants,
     encounters,
     chargeSheets,
     payments,
@@ -315,8 +311,6 @@ export function BillingHubPage() {
     )
   }
 
-  const nowIso = nowGmt6Iso()
-
   const catalogOptions =
     integratedProfile || (isLive && activeLiveSnapshot && activeLiveSnapshot.concepts.length > 0)
       ? (activeLiveSnapshot?.concepts ?? []).map((c) => ({
@@ -343,15 +337,7 @@ export function BillingHubPage() {
           if (currentUser.role === 'AUXILIAR') {
             const record = records.find((r) => r.id === enc.recordId)
             if (!record) return false
-            const inOrdinary = isInAuxiliaryOrdinaryScope(currentUser, record)
-            const grant = getActiveGrantForOperation(
-              currentUser,
-              enc.patientId,
-              'MANAGE_BILLING',
-              grants,
-              nowIso,
-            )
-            return inOrdinary || Boolean(grant)
+            return isInAuxiliaryOrdinaryScope(currentUser, record)
           }
           return false
         })

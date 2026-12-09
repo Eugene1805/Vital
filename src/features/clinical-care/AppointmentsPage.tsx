@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { DEV_TOOLS_ENABLED } from '../../config/devTools.ts'
-import { formatDateTimeGmt6, nowGmt6Iso, todayGmt6Date } from '../../design-system/gmt6.ts'
+import { formatDateTimeGmt6, todayGmt6Date } from '../../design-system/gmt6.ts'
 import {
   AlertBanner,
   BTN_PRIMARY,
@@ -18,7 +18,7 @@ import {
   ALLOWED_APPOINTMENT_TRANSITIONS,
   canTransitionAppointmentStatus,
 } from '../../guards/clinicalFlow.ts'
-import { getActiveGrantForOperation, isInAuxiliaryOrdinaryScope } from '../../guards/objectAccess.ts'
+import { isInAuxiliaryOrdinaryScope } from '../../guards/objectAccess.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
 import { integratedProfile } from '../../services/integratedProfile.ts'
 import { getPatientIdentity, type PatientSearchItem } from '../../services/clinicalClient.ts'
@@ -235,7 +235,6 @@ export function AppointmentsPage() {
     patients,
     records,
     accounts,
-    grants,
     appointments,
     createAppointment,
     rescheduleAppointment,
@@ -434,7 +433,6 @@ export function AppointmentsPage() {
 
   if (!currentUser || !currentTenant) return null
 
-  const nowIso = nowGmt6Iso()
   const integratedSpecialists = currentUser.role === 'ESPECIALISTA'
     ? [{ id: currentUser.id, fullName: currentUser.fullName, specialty: currentUser.specialty }]
     : currentUser.role === 'AUXILIAR'
@@ -474,9 +472,7 @@ export function AppointmentsPage() {
       return true
     }
     if (record.primarySpecialistId === null) return true
-    return Boolean(
-      getActiveGrantForOperation(currentUser, patient.id, 'MANAGE_APPOINTMENTS', grants, nowIso),
-    )
+    return false
   })
 
   const liveLoading = isLive && Boolean(liveTenantKey) && liveState?.key !== liveTenantKey
@@ -529,16 +525,7 @@ export function AppointmentsPage() {
           if (!record) return false
           return (
             isInAuxiliaryOrdinaryScope(currentUser, record) ||
-            record.primarySpecialistId === null ||
-            Boolean(
-              getActiveGrantForOperation(
-                currentUser,
-                apt.patientId,
-                'MANAGE_APPOINTMENTS',
-                grants,
-                nowIso,
-              ),
-            )
+            record.primarySpecialistId === null
           )
         })
         .sort((a, b) => a.scheduledStartGmt6.localeCompare(b.scheduledStartGmt6))

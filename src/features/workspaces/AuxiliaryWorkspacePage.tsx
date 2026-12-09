@@ -167,10 +167,10 @@ function PrototypeAuxiliaryWorkspace() {
               />
             </li>
             <li className="flex items-center justify-between gap-2">
-              <span>Cargar estudios PDF en ámbito</span>
+              <span>Consultar y descargar estudios PDF en ámbito</span>
               <StatusBadge
-                tone={currentUser.permissions.canUploadStudies ? 'positive' : 'neutral'}
-                label={currentUser.permissions.canUploadStudies ? 'Habilitado' : 'No habilitado'}
+                tone={linkedSpecialists.length > 0 ? 'positive' : 'neutral'}
+                label={linkedSpecialists.length > 0 ? 'Solo lectura' : 'Sin vínculo'}
               />
             </li>
           </ul>
@@ -219,14 +219,10 @@ function PrototypeAuxiliaryWorkspace() {
           , consulta tu listado de pacientes y captura preparaciones preliminares en{' '}
           <Link to="/admin/patients" className="font-semibold underline">
             Pacientes
-          </Link>
-          , opera{' '}
+          </Link>{' '}
+          y opera{' '}
           <Link to="/admin/billing" className="font-semibold underline">
             Cobranza y cortes
-          </Link>{' '}
-          o solicita permisos temporales en{' '}
-          <Link to="/admin/exceptional-access" className="font-semibold underline">
-            Acceso excepcional
           </Link>
           .
         </p>

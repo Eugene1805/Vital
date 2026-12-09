@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
-import { formatDateTimeGmt6, nowGmt6Iso } from '../../design-system/gmt6.ts'
+import { formatDateTimeGmt6 } from '../../design-system/gmt6.ts'
 import { LockIcon } from '../../design-system/Icons.tsx'
 import { ModalDialog } from '../../design-system/ModalDialog.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
@@ -15,7 +15,6 @@ export function PatientTriagePage() {
     currentTenant,
     patients,
     records,
-    grants,
     preparations,
     createPreparation,
     updatePreparation,
@@ -40,7 +39,6 @@ export function PatientTriagePage() {
 
   if (!currentUser || !currentTenant) return null
 
-  const nowIso = nowGmt6Iso()
   const patient = patients.find((p) => p.id === id && p.tenantId === currentTenant.id)
   const record = patient ? records.find((r) => r.patientId === patient.id) : undefined
 
@@ -49,8 +47,6 @@ export function PatientTriagePage() {
     currentTenant,
     patient,
     record,
-    grants,
-    nowIso,
   )
 
   if (!access.allowed || !patient || !record) {
@@ -77,14 +73,6 @@ export function PatientTriagePage() {
               >
                 Volver a Pacientes
               </Link>
-              {currentUser.role === 'AUXILIAR' ? (
-                <Link
-                  to="/admin/exceptional-access"
-                  className="inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-surface px-4 py-2 text-sm font-semibold text-ink"
-                >
-                  Solicitar acceso excepcional
-                </Link>
-              ) : null}
             </div>
           </div>
         </div>

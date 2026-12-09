@@ -22,7 +22,6 @@ import { AdminPatientsPage } from './features/patients-access/AdminPatientsPage.
 import { IntegratedPatientDetailPage, IntegratedPatientForm, IntegratedPatientsPage } from './features/patients-access/IntegratedPatients.tsx'
 import { ClinicalRecordSpacePage } from './features/patients-access/ClinicalRecordSpacePage.tsx'
 import { ClinicalRecordsListPage } from './features/patients-access/ClinicalRecordsListPage.tsx'
-import { ExceptionalAccessPage } from './features/patients-access/ExceptionalAccessPage.tsx'
 import { PatientAdminDetailPage } from './features/patients-access/PatientAdminDetailPage.tsx'
 import { PatientCreatePage } from './features/patients-access/PatientCreatePage.tsx'
 import { AdminPlanPage } from './features/tenants-staff/AdminPlanPage.tsx'
@@ -160,17 +159,6 @@ function App() {
               <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
                 <AdminClinicLayout>
                   {integratedProfile ? <IntegratedPatientDetailPage /> : <PatientAdminDetailPage />}
-                </AdminClinicLayout>
-              </RouteGuard>
-            }
-          />
-
-          <Route
-            path="/admin/exceptional-access"
-            element={
-              <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
-                <AdminClinicLayout>
-                  {integratedProfile ? <Navigate to="/admin/patients" replace /> : <ExceptionalAccessPage />}
                 </AdminClinicLayout>
               </RouteGuard>
             }

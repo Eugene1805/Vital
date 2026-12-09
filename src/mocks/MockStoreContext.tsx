@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { addMonthsGmt6Iso, nowGmt6Iso } from '../design-system/gmt6.ts'
+import { nowGmt6Iso } from '../design-system/gmt6.ts'
 import {
   clearIdentityTokens,
   createIdentityClient,
@@ -34,9 +34,6 @@ import type {
   ClinicalStudyDocument,
   ClinicTenant,
   EncounterChargeSheet,
-  ExceptionalAccessGrant,
-  ExceptionalDurationMonths,
-  ExceptionalOperation,
   HistoryProvenance,
   OrgRole,
   PatientAdminRecord,
@@ -82,12 +79,7 @@ import {
   canTransitionAppointmentStatus,
   canUploadStudyPdf,
 } from '../guards/clinicalFlow.ts'
-import {
-  canCreateExceptionalRequest,
-  canResolveExceptionalRequest,
-  canRevokeExceptionalGrant,
-  evaluateObjectAccess,
-} from '../guards/objectAccess.ts'
+import { evaluateObjectAccess } from '../guards/objectAccess.ts'
 import {
   canAuthenticate,
   canChangeClinicStatus,
@@ -113,7 +105,6 @@ import {
   INITIAL_CLINIC_SCHEDULES,
   INITIAL_CUTS,
   INITIAL_ENCOUNTERS,
-  INITIAL_GRANTS,
   INITIAL_HISTORY_ENTRIES,
   INITIAL_PATIENTS,
   INITIAL_PAYMENTS,
@@ -134,7 +125,6 @@ interface StoreSnapshot {
   accounts: StaffAccount[]
   patients: PatientAdminRecord[]
   records: ClinicalRecord[]
-  grants: ExceptionalAccessGrant[]
   appointments: Appointment[]
   clinicSchedules: ClinicScheduleConfig[]
   specialistSchedules: SpecialistScheduleConfig[]
@@ -225,13 +215,6 @@ export interface UpdatePatientAdminInput {
   emergencyContact?: string
 }
 
-export interface RequestExceptionalAccessInput {
-  patientId: string
-  operations: ExceptionalOperation[]
-  reason: string
-  requestedMonths: ExceptionalDurationMonths
-}
-
 export interface CreateAppointmentInput {
   patientId: string
   specialistId: string
@@ -274,7 +257,6 @@ export interface MockStoreContextValue {
   accounts: StaffAccount[]
   patients: PatientAdminRecord[]
   records: ClinicalRecord[]
-  grants: ExceptionalAccessGrant[]
   appointments: Appointment[]
   clinicSchedules: ClinicScheduleConfig[]
   specialistSchedules: SpecialistScheduleConfig[]
@@ -331,15 +313,6 @@ export interface MockStoreContextValue {
   ) => PolicyDecision
   addTreatingSpecialist: (recordId: string, specialistId: string) => PolicyDecision
   removeTreatingSpecialist: (recordId: string, specialistId: string) => PolicyDecision
-  requestExceptionalAccess: (input: RequestExceptionalAccessInput) => PolicyDecision
-  resolveExceptionalAccess: (
-    grantId: string,
-    decision: 'APROBAR' | 'RECHAZAR',
-    approvedOperations: ExceptionalOperation[],
-    approvedMonths: number,
-    resolutionNote: string,
-  ) => PolicyDecision
-  revokeExceptionalAccess: (grantId: string) => PolicyDecision
   createAppointment: (input: CreateAppointmentInput) => PolicyDecision
   rescheduleAppointment: (
     appointmentId: string,
@@ -476,7 +449,6 @@ function loadInitialSnapshot(): StoreSnapshot {
         Array.isArray(parsed.accounts) &&
         Array.isArray(parsed.patients) &&
         Array.isArray(parsed.records) &&
-        Array.isArray(parsed.grants) &&
         Array.isArray(parsed.appointments) &&
         Array.isArray(parsed.preparations) &&
         Array.isArray(parsed.encounters) &&
@@ -492,7 +464,6 @@ function loadInitialSnapshot(): StoreSnapshot {
           accounts: parsed.accounts,
           patients: parsed.patients,
           records: parsed.records,
-          grants: parsed.grants,
           appointments: parsed.appointments,
           clinicSchedules: Array.isArray(parsed.clinicSchedules)
             ? parsed.clinicSchedules
@@ -523,7 +494,6 @@ function loadInitialSnapshot(): StoreSnapshot {
     accounts: INITIAL_ACCOUNTS,
     patients: INITIAL_PATIENTS,
     records: INITIAL_RECORDS,
-    grants: INITIAL_GRANTS,
     appointments: INITIAL_APPOINTMENTS,
     clinicSchedules: INITIAL_CLINIC_SCHEDULES,
     specialistSchedules: INITIAL_SPECIALIST_SCHEDULES,
@@ -1228,7 +1198,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
           input.role === 'ADMIN_CLINICA' || input.role === 'AUXILIAR'
             ? input.permissions.canAssignInitialPrimary
             : false,
-        canUploadStudies: input.role === 'AUXILIAR' ? input.permissions.canUploadStudies : false,
+        canUploadStudies: input.role === 'ESPECIALISTA' ? input.permissions.canUploadStudies : false,
       },
       linkedSpecialistIds: [],
       createdAtGmt6: timestamp,
@@ -1311,7 +1281,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
               input.role === 'ADMIN_CLINICA' || input.role === 'AUXILIAR'
                 ? input.canAssignInitialPrimary
                 : false,
-            canUploadStudies: input.role === 'AUXILIAR' ? input.canUploadStudies : false,
+            canUploadStudies: input.role === 'ESPECIALISTA' ? input.canUploadStudies : false,
           },
           linkedSpecialistIds: input.role === 'AUXILIAR' ? a.linkedSpecialistIds : [],
           roleAuditLog: [auditEntry, ...a.roleAuditLog],
@@ -1402,8 +1372,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       actor: currentUser,
       tenant: currentTenant,
       operation: 'PATIENT_CREATE',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !currentTenant) {
       return access as { allowed: false; code: string; message: string }
@@ -1521,8 +1489,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'PATIENT_ADMIN_UPDATE',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !patient) return access
 
@@ -1568,8 +1534,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'RECORD_ASSIGN_INITIAL_PRIMARY',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !record || !currentUser || !currentTenant) return access
 
@@ -1623,8 +1587,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'RECORD_REASSIGN_PRIMARY',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !record || !currentUser || !currentTenant) return access
 
@@ -1683,8 +1645,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'RECORD_MANAGE_TREATING',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !record || !currentUser || !currentTenant) return access
 
@@ -1747,8 +1707,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'RECORD_MANAGE_TREATING',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !record || !currentUser) return access
 
@@ -1786,115 +1744,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     return { allowed: true }
   }
 
-  const requestExceptionalAccess = (input: RequestExceptionalAccessInput): PolicyDecision => {
-    const nowIso = nowGmt6Iso()
-    const patient = snapshot.patients.find((p) => p.id === input.patientId)
-    const record = snapshot.records.find((r) => r.patientId === input.patientId)
-    const decision = canCreateExceptionalRequest(
-      currentUser,
-      patient,
-      record,
-      input.operations,
-      input.reason,
-      input.requestedMonths,
-      snapshot.grants,
-    )
-    if (!decision.allowed || !currentUser || !patient || !currentTenant) return decision
-
-    const newGrant: ExceptionalAccessGrant = {
-      id: makeId('grant'),
-      tenantId: currentTenant.id,
-      requesterAccountId: currentUser.id,
-      requesterName: currentUser.fullName,
-      patientId: patient.id,
-      patientCode: patient.patientCode,
-      patientFullName: patient.fullName,
-      patientBirthYear: patient.birthYear,
-      requestedOperations: [...input.operations],
-      approvedOperations: [],
-      reason: input.reason.trim(),
-      requestedMonths: input.requestedMonths,
-      approvedMonths: null,
-      status: 'PENDIENTE',
-      requestedAtGmt6: nowIso,
-      resolvedByName: null,
-      resolvedAtGmt6: null,
-      resolutionNote: null,
-      expiresAtGmt6: null,
-      revokedByName: null,
-      revokedAtGmt6: null,
-    }
-
-    setSnapshot((prev) => ({
-      ...prev,
-      grants: [newGrant, ...prev.grants],
-    }))
-    return { allowed: true }
-  }
-
-  const resolveExceptionalAccess = (
-    grantId: string,
-    decisionType: 'APROBAR' | 'RECHAZAR',
-    approvedOperations: ExceptionalOperation[],
-    approvedMonths: number,
-    resolutionNote: string,
-  ): PolicyDecision => {
-    const nowIso = nowGmt6Iso()
-    const grant = snapshot.grants.find((g) => g.id === grantId)
-    const check = canResolveExceptionalRequest(
-      currentUser,
-      grant,
-      decisionType,
-      approvedOperations,
-      approvedMonths,
-    )
-    if (!check.allowed || !currentUser || !grant) return check
-
-    const expiresAtGmt6 =
-      decisionType === 'APROBAR' ? addMonthsGmt6Iso(nowIso, approvedMonths) : null
-
-    setSnapshot((prev) => ({
-      ...prev,
-      grants: prev.grants.map((g) =>
-        g.id === grant.id
-          ? {
-              ...g,
-              status: decisionType === 'APROBAR' ? 'APROBADA' : 'RECHAZADA',
-              approvedOperations: decisionType === 'APROBAR' ? [...approvedOperations] : [],
-              approvedMonths: decisionType === 'APROBAR' ? approvedMonths : null,
-              resolvedByName: currentUser.fullName,
-              resolvedAtGmt6: nowIso,
-              resolutionNote: resolutionNote.trim() || null,
-              expiresAtGmt6,
-            }
-          : g,
-      ),
-    }))
-    return { allowed: true }
-  }
-
-  const revokeExceptionalAccess = (grantId: string): PolicyDecision => {
-    const nowIso = nowGmt6Iso()
-    const grant = snapshot.grants.find((g) => g.id === grantId)
-    const check = canRevokeExceptionalGrant(currentUser, grant, nowIso)
-    if (!check.allowed || !currentUser || !grant) return check
-
-    setSnapshot((prev) => ({
-      ...prev,
-      grants: prev.grants.map((g) =>
-        g.id === grant.id
-          ? {
-              ...g,
-              status: 'REVOCADA',
-              revokedByName: currentUser.fullName,
-              revokedAtGmt6: nowIso,
-            }
-          : g,
-      ),
-    }))
-    return { allowed: true }
-  }
-
   const createAppointment = (input: CreateAppointmentInput): PolicyDecision => {
     const nowIso = nowGmt6Iso()
     const patient = snapshot.patients.find((p) => p.id === input.patientId)
@@ -1910,8 +1759,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       input.durationMinutes,
       input.reason,
       snapshot.appointments,
-      snapshot.grants,
-      nowIso,
     )
     if (!decision.allowed || !currentUser || !currentTenant || !patient || !specialist) {
       return decision
@@ -1977,8 +1824,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       durationMinutes,
       apt.reason,
       snapshot.appointments,
-      snapshot.grants,
-      nowIso,
       apt.id,
     )
     if (!decision.allowed || !currentTenant) return decision
@@ -2330,8 +2175,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       currentTenant,
       patient,
       record,
-      snapshot.grants,
-      nowIso,
     )
     if (!decision.allowed || !currentUser || !currentTenant || !patient || !record) {
       return decision
@@ -2402,8 +2245,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       prep,
       reason,
       detail,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !prep) return check
 
@@ -2441,8 +2282,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !currentTenant || !record || !patient) {
       return access as { allowed: false; code: string; message: string }
@@ -2497,8 +2336,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !encounter || !prep) {
       return access.allowed ? { allowed: false, code: 'NOT_FOUND', message: 'Atención o preparación no encontrada.' } : access
@@ -2570,8 +2407,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       record,
       encounter,
       nowIso,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !encounter) return check
 
@@ -2626,8 +2461,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       encounter,
       reason,
       detail,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !encounter) return check
 
@@ -2670,8 +2503,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !encounter) {
       return access.allowed ? { allowed: false, code: 'NOT_FOUND', message: 'Atención no encontrada.' } : access
@@ -2719,8 +2550,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !currentTenant || !record) return access
     if (!description.trim()) {
@@ -2761,8 +2590,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !entry) return access
     if (!reason.trim() || !detail.trim()) {
@@ -2805,8 +2632,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       input.fileName,
       input.mimeType,
       input.fileSizeKb,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !currentTenant || !patient || !record) return check
 
@@ -2882,8 +2707,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants: snapshot.grants,
-      nowIsoGmt6: nowIso,
     })
     if (!access.allowed || !currentUser || !currentTenant || !encounter || !record || !patient) {
       return access.allowed
@@ -2947,8 +2770,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       record,
       rx,
       items,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !rx || !currentUser) return check
 
@@ -2991,8 +2812,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       record,
       candidate,
       items,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !candidate || !currentUser || !currentTenant || !encounter || !record || !patient) {
       return check
@@ -3027,8 +2846,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       record,
       rx,
       reason,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !rx || !currentUser) {
       return check as { allowed: false; code: string; message: string }
@@ -3102,8 +2919,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       record,
       sheet,
       items,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !currentTenant || !encounter || !record || !patient) {
       return check
@@ -3183,8 +2998,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       sheet,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !sheet) return check
 
@@ -3225,8 +3038,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       patient,
       record,
       sheet,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !sheet) return check
 
@@ -3273,8 +3084,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       sheet,
       amountMxn,
       method,
-      snapshot.grants,
-      nowIso,
     )
     if (!check.allowed || !currentUser || !currentTenant || !encounter || !patient || !sheet) {
       return check
@@ -3514,7 +3323,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       accounts: INITIAL_ACCOUNTS,
       patients: INITIAL_PATIENTS,
       records: INITIAL_RECORDS,
-      grants: INITIAL_GRANTS,
       appointments: INITIAL_APPOINTMENTS,
       clinicSchedules: INITIAL_CLINIC_SCHEDULES,
       specialistSchedules: INITIAL_SPECIALIST_SCHEDULES,
@@ -3544,7 +3352,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         accounts: snapshot.accounts,
         patients: snapshot.patients,
         records: snapshot.records,
-        grants: snapshot.grants,
         appointments: snapshot.appointments,
         clinicSchedules: snapshot.clinicSchedules,
         specialistSchedules: snapshot.specialistSchedules,
@@ -3593,9 +3400,6 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         reassignPrimarySpecialist,
         addTreatingSpecialist,
         removeTreatingSpecialist,
-        requestExceptionalAccess,
-        resolveExceptionalAccess,
-        revokeExceptionalAccess,
         createAppointment,
         rescheduleAppointment,
         transitionAppointmentStatus,

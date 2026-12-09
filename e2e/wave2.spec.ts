@@ -123,7 +123,7 @@ test.describe('Vital Oleada 2 E2E', () => {
     expect(errors).toEqual([])
   })
 
-  test('PC-01, PC-03 y CU-10: búsqueda restringida, aprobación reducida y revocación de permiso', async ({
+  test('RF-09 y CU-08: auxiliar solo visualiza pacientes dentro de su ámbito vinculado', async ({
     page,
   }) => {
     const errors = trackBrowserErrors(page)
@@ -143,61 +143,7 @@ test.describe('Vital Oleada 2 E2E', () => {
 
     // PAT-0102 está fuera de ámbito -> listado no lo expone
     await expect(page.locator('tbody')).not.toContainText('PAT-0102')
-
-    const mobileMenu = page.getByRole('button', { name: 'Menú', exact: true })
-    if (await mobileMenu.isVisible()) {
-      await mobileMenu.click()
-      await page
-        .locator('#mobile-primary-nav')
-        .getByRole('link', { name: 'Acceso excepcional' })
-        .click()
-    } else {
-      await page.getByRole('link', { name: 'Acceso excepcional', exact: true }).click()
-    }
-    await expect(page).toHaveURL(/\/admin\/exceptional-access$/)
-
-    // Probar bloqueo de búsqueda < 4 caracteres (PC-03) y búsqueda exacta
-    await page.getByRole('button', { name: 'Solicitar acceso excepcional' }).click()
-    const dialog = page.locator('dialog[open]')
-    await dialog.getByLabel(/Buscar paciente/i).fill('Ca')
-    await expect(dialog).toContainText('al menos 4 caracteres')
-
-    await dialog.getByLabel(/Buscar paciente/i).fill('PAT-0102')
-    await expect(dialog).toContainText('Carlos Aguilar Benítez')
-    await expect(dialog).toContainText('(1971)')
-    await dialog.getByRole('radio', { name: /Carlos Aguilar Benítez/i }).check()
-    await dialog.getByLabel(/Motivo obligatorio/i).fill('Cobertura temporal vespertina')
-    await dialog.getByRole('radio', { name: '6 meses' }).check()
-    await dialog.getByRole('button', { name: 'Enviar solicitud' }).click()
-    await expect(dialog).toContainText('solicitud pendiente')
-    await page.keyboard.press('Escape')
-
-    // Cambiar a AdminClinica, aprobar reduciendo duración a 3 meses y revocar después
-    await switchDemoProfile(page, /AdminClinica Norte/i)
-    await page.goto('/admin/exceptional-access')
-    const grantRow = page.locator('tbody tr', { hasText: 'PAT-0102' }).first()
-    await grantRow.getByRole('button', { name: 'Resolver solicitud' }).click()
-    const resolveDialog = page.locator('dialog[open]')
-    await resolveDialog.getByLabel(/Vigencia aprobada/i).selectOption('3')
-    await resolveDialog.getByRole('button', { name: 'Confirmar resolución' }).click()
-    await expect(grantRow).toContainText('APROBADA')
-
-    // Auxiliar ahora sí puede abrir ficha de PAT-0102
-    await switchDemoProfile(page, /Enf\. Clara Ramírez/i)
-    await page.goto('/admin/patients/pat-norte-0102')
-    await expect(page.getByRole('heading', { name: 'Carlos Aguilar Benítez' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-
-    // AdminClinica revoca -> Auxiliar queda bloqueada inmediatamente
-    await switchDemoProfile(page, /AdminClinica Norte/i)
-    await page.goto('/admin/exceptional-access')
-    const activeRow = page.locator('tbody tr', { hasText: 'PAT-0102' }).first()
-    await activeRow.getByRole('button', { name: 'Revocar permiso' }).click()
-    await expect(activeRow).toContainText('REVOCADA')
-
-    await switchDemoProfile(page, /Enf\. Clara Ramírez/i)
-    await page.goto('/admin/patients/pat-norte-0102')
-    await expect(page.getByRole('heading', { name: /No es posible abrir la ficha administrativa/i })).toBeVisible()
     expect(errors).toEqual([])
   })
 

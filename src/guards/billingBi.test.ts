@@ -7,7 +7,6 @@ import {
   INITIAL_CHARGE_SHEETS,
   INITIAL_CUTS,
   INITIAL_ENCOUNTERS,
-  INITIAL_GRANTS,
   INITIAL_PATIENTS,
   INITIAL_PAYMENTS,
   INITIAL_RECORDS,
@@ -57,8 +56,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         sheetOpen,
         1200,
         'EFECTIVO',
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'CHARGE_SHEET_NOT_REVIEWED',
     )
@@ -71,8 +68,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         pat0101,
         rec0101,
         sheetOpen,
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
@@ -90,8 +85,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         reviewedSheet,
         600,
         'TRANSFERENCIA',
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'PARTIAL_PAYMENT_NOT_ALLOWED',
     )
@@ -107,8 +100,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         reviewedSheet,
         1200,
         'EFECTIVO',
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'FORBIDDEN_COLLECTION_ROLE',
     )
@@ -125,8 +116,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         reviewedSheet,
         1200,
         'TRANSFERENCIA',
-        INITIAL_GRANTS,
-        nowIso,
       ).allowed,
       true,
     )
@@ -147,8 +136,6 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
         reviewedSheet,
         1200,
         'EFECTIVO',
-        INITIAL_GRANTS,
-        nowIso,
       ),
       'ENCOUNTER_NOT_FINALIZED',
     )

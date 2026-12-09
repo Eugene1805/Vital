@@ -4,7 +4,6 @@ import type {
   ClinicalEncounter,
   ClinicalRecord,
   ClinicTenant,
-  ExceptionalAccessGrant,
   PatientAdminRecord,
   PolicyDecision,
   PreliminaryPreparation,
@@ -12,11 +11,7 @@ import type {
   PrescriptionItem,
   StaffAccount,
 } from '../domain/types.ts'
-import {
-  evaluateObjectAccess,
-  getActiveGrantForOperation,
-  isInAuxiliaryOrdinaryScope,
-} from './objectAccess.ts'
+import { evaluateObjectAccess, isInAuxiliaryOrdinaryScope } from './objectAccess.ts'
 
 function allow(): PolicyDecision {
   return { allowed: true }
@@ -55,17 +50,15 @@ export function canScheduleAppointment(
   durationMinutes: number,
   reason: string,
   existingAppointments: Appointment[],
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
   ignoreAppointmentId?: string,
 ): PolicyDecision {
   if (!actor || !actor.active || !tenant || tenant.status !== 'ACTIVA' || actor.tenantId !== tenant.id) {
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica o cuenta inactivo.')
   }
-  if (actor.role !== 'ADMIN_CLINICA' && actor.role !== 'AUXILIAR') {
+  if (actor.role !== 'AUXILIAR') {
     return deny(
       'FORBIDDEN_AGENDA_ROLE',
-      'Solo el personal auxiliar o el Administrador de Clínica gestionan citas internas.',
+      'Solo el personal auxiliar vinculado gestiona la programación de citas internas.',
     )
   }
   if (!patient || !record || patient.tenantId !== tenant.id || record.tenantId !== tenant.id) {
@@ -80,22 +73,17 @@ export function canScheduleAppointment(
     return deny('INVALID_SPECIALIST', 'Selecciona un especialista activo dentro de esta clínica.')
   }
 
-  if (actor.role === 'AUXILIAR') {
-    const inOrdinary = isInAuxiliaryOrdinaryScope(actor, record)
-    const isFirstForUnassigned = record.primarySpecialistId === null
-    const grant = getActiveGrantForOperation(
-      actor,
-      patient.id,
-      'MANAGE_APPOINTMENTS',
-      grants,
-      nowIsoGmt6,
+  if (record.primarySpecialistId === null) {
+    return deny(
+      'PRIMARY_ASSIGNMENT_REQUIRED',
+      'El paciente requiere un especialista responsable principal asignado antes de programar una cita.',
     )
-    if (!inOrdinary && !isFirstForUnassigned && !grant) {
-      return deny(
-        'OUT_OF_AGENDA_SCOPE',
-        'No tienes ámbito ordinario ni permiso excepcional vigente para gestionar citas de este paciente.',
-      )
-    }
+  }
+  if (!isInAuxiliaryOrdinaryScope(actor, record)) {
+    return deny(
+      'OUT_OF_AGENDA_SCOPE',
+      'No tienes ámbito ordinario vinculado para gestionar citas de este paciente.',
+    )
   }
 
   if (!scheduledStartGmt6.trim() || !reason.trim()) {
@@ -149,8 +137,6 @@ export function canCreatePreparation(
   tenant: ClinicTenant | null,
   patient: PatientAdminRecord | undefined,
   record: ClinicalRecord | undefined,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   if (!actor || !actor.active || !tenant || tenant.status !== 'ACTIVA' || actor.tenantId !== tenant.id) {
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica inválido.')
@@ -165,18 +151,10 @@ export function canCreatePreparation(
     return deny('PATIENT_NOT_FOUND', 'Paciente o expediente no encontrado en la clínica.')
   }
 
-  const inOrdinary = isInAuxiliaryOrdinaryScope(actor, record)
-  const grant = getActiveGrantForOperation(
-    actor,
-    patient.id,
-    'PREPARE_PATIENT',
-    grants,
-    nowIsoGmt6,
-  )
-  if (!inOrdinary && !grant) {
+  if (!isInAuxiliaryOrdinaryScope(actor, record)) {
     return deny(
       'OUT_OF_PREPARATION_SCOPE',
-      'Una cita por sí sola no habilita preparación clínica; requieres ámbito ordinario o permiso excepcional vigente para preparar al paciente.',
+      'Una cita por sí sola no habilita preparación clínica; requieres ámbito vinculado vigente para preparar al paciente.',
     )
   }
   return allow()
@@ -209,8 +187,6 @@ export function canAppendPreparationAddendum(
   preparation: PreliminaryPreparation | undefined,
   reason: string,
   detail: string,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   if (!preparation || preparation.status !== 'REVISADA') {
     return deny(
@@ -228,11 +204,9 @@ export function canAppendPreparationAddendum(
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants,
-      nowIsoGmt6,
     })
   }
-  return canCreatePreparation(actor, tenant, patient, record, grants, nowIsoGmt6)
+  return canCreatePreparation(actor, tenant, patient, record)
 }
 
 /** CU-03: Payload mínimo para finalizar atención (no exige nota cerrada ni cobro). */
@@ -243,8 +217,6 @@ export function canFinalizeEncounter(
   record: ClinicalRecord | undefined,
   encounter: ClinicalEncounter | undefined,
   endedAtGmt6: string,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const access = evaluateObjectAccess({
     actor,
@@ -252,8 +224,6 @@ export function canFinalizeEncounter(
     patient,
     record,
     operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6,
   })
   if (!access.allowed || !encounter || !actor) return access.allowed ? deny('ENCOUNTER_NOT_FOUND', 'Atención no encontrada.') : access
 
@@ -310,8 +280,6 @@ export function canAppendClosedNoteAddendum(
   encounter: ClinicalEncounter | undefined,
   reason: string,
   detail: string,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const access = evaluateObjectAccess({
     actor,
@@ -319,8 +287,6 @@ export function canAppendClosedNoteAddendum(
     patient,
     record,
     operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6,
   })
   if (!access.allowed) return access
   if (!encounter || encounter.noteStatus !== 'CERRADA') {
@@ -340,8 +306,6 @@ export function canUploadStudyPdf(
   fileName: string,
   mimeType: string,
   fileSizeKb: number,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   if (!actor || !actor.active || !tenant || tenant.status !== 'ACTIVA' || actor.tenantId !== tenant.id) {
     return deny('TENANT_CONTEXT_INVALID', 'Contexto de clínica inválido.')
@@ -357,28 +321,21 @@ export function canUploadStudyPdf(
       patient,
       record,
       operation: 'CLINICAL_RECORD_READ',
-      grants,
-      nowIsoGmt6,
     })
     if (!clinical.allowed) return clinical
-  } else if (actor.role === 'AUXILIAR') {
-    const inOrdinaryWithUpload =
-      isInAuxiliaryOrdinaryScope(actor, record) && actor.permissions.canUploadStudies
-    const exceptionalUpload = getActiveGrantForOperation(
-      actor,
-      patient.id,
-      'UPLOAD_STUDY_PDF',
-      grants,
-      nowIsoGmt6,
-    )
-    if (!inOrdinaryWithUpload && !exceptionalUpload) {
+    if (!actor.permissions.canUploadStudies) {
       return deny(
         'FORBIDDEN_STUDY_UPLOAD',
-        'El auxiliar requiere permiso de carga de estudios en ámbito ordinario o permiso excepcional vigente para cargar estudios.',
+        'No tienes habilitado el permiso para cargar estudios PDF en esta clínica.',
       )
     }
+  } else if (actor.role === 'AUXILIAR') {
+    return deny(
+      'FORBIDDEN_STUDY_UPLOAD',
+      'El auxiliar puede consultar y descargar estudios autorizados, pero tiene prohibida la carga.',
+    )
   } else {
-    return deny('FORBIDDEN_STUDY_ROLE', 'El personal administrativo no carga estudios clínicos.')
+    return deny('FORBIDDEN_STUDY_ROLE', 'El personal administrativo no carga ni accede a estudios clínicos.')
   }
 
   const lower = fileName.trim().toLowerCase()
@@ -398,8 +355,6 @@ export function canIssuePrescription(
   record: ClinicalRecord | undefined,
   prescription: Prescription | undefined,
   items: PrescriptionItem[],
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const access = evaluateObjectAccess({
     actor,
@@ -407,8 +362,6 @@ export function canIssuePrescription(
     patient,
     record,
     operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6,
   })
   if (!access.allowed || !actor) return access
 
@@ -445,8 +398,6 @@ export function canCancelPrescription(
   record: ClinicalRecord | undefined,
   prescription: Prescription | undefined,
   reason: string,
-  grants: ExceptionalAccessGrant[],
-  nowIsoGmt6: string,
 ): PolicyDecision {
   const access = evaluateObjectAccess({
     actor,
@@ -454,8 +405,6 @@ export function canCancelPrescription(
     patient,
     record,
     operation: 'CLINICAL_RECORD_READ',
-    grants,
-    nowIsoGmt6,
   })
   if (!access.allowed || !actor) return access
 

@@ -6,7 +6,6 @@ import {
   FileTextIcon,
   FolderIcon,
   HomeIcon,
-  KeyIcon,
   UsersIcon,
   WalletIcon,
 } from '../design-system/Icons.tsx'
@@ -24,7 +23,6 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/patients', label: 'Pacientes', icon: <FolderIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
           { to: '/admin/schedules', label: 'Horarios', icon: <ClockIcon className="h-4 w-4" /> },
-          { to: '/admin/exceptional-access', label: 'Accesos excepcionales', icon: <KeyIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
           { to: '/admin/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
           { to: '/admin/audit', label: 'Bitácora', icon: <FileTextIcon className="h-4 w-4" /> },
@@ -34,7 +32,6 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/workspace', label: 'Mi ámbito', icon: <HomeIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
           { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
-          { to: '/admin/exceptional-access', label: 'Acceso excepcional', icon: <KeyIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
         ]
 
@@ -50,9 +47,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           ? `${currentTenant.name} (${currentTenant.slug})`
           : 'Administración de clínica'
       }
-      navItems={integratedProfile
-        ? navItems.filter(item => item.to !== '/admin/exceptional-access')
-        : navItems}
+      navItems={navItems}
     >
       {children}
     </AppShell>

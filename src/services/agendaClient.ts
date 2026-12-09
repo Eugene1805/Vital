@@ -282,7 +282,7 @@ export function resolvePatientDisplayBff(
   if (normalized === '30000000-0000-0000-0000-000000000104') {
     return {
       patientCode: 'PAT-0104',
-      fullName: 'Paciente cobertura excepcional (PAT-0104)',
+      fullName: 'Paciente demo (PAT-0104)',
       linkPatientId: null,
     }
   }
