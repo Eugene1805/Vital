@@ -514,6 +514,38 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 }
 
+function toLoginFailure(
+  err: unknown,
+  scope: 'CLINIC' | 'PLATFORM',
+  fallbackMessage: string,
+): { allowed: false; code: string; message: string } {
+  if (err instanceof IdentityApiError) {
+    if (err.problem.status === 429) {
+      return {
+        allowed: false,
+        code: err.problem.code,
+        message: 'Demasiados intentos de acceso. Espera un momento e inténtalo de nuevo.',
+      }
+    }
+    if (err.problem.status >= 500) {
+      return {
+        allowed: false,
+        code: err.problem.code,
+        message: fallbackMessage,
+      }
+    }
+    return {
+      allowed: false,
+      code: err.problem.code,
+      message:
+        scope === 'CLINIC'
+          ? 'Credenciales incorrectas. Verifica el identificador de clínica, correo y contraseña.'
+          : 'Credenciales incorrectas. Verifica tu correo y contraseña.',
+    }
+  }
+  return { allowed: false, code: 'IDENTITY_UNREACHABLE', message: fallbackMessage }
+}
+
 function toPolicyFailure(
   err: unknown,
   fallbackMessage: string,
@@ -724,8 +756,9 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         setIdentityDirectory(null)
         return { allowed: true, role: session.account.role }
       } catch (err) {
-        return toPolicyFailure(
+        return toLoginFailure(
           err,
+          'CLINIC',
           'No fue posible conectar con el servicio de autenticación. Verifica tu conexión o intenta más tarde.',
         )
       }
@@ -774,8 +807,9 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         setIdentityDirectory(null)
         return { allowed: true, role: session.account.role }
       } catch (err) {
-        return toPolicyFailure(
+        return toLoginFailure(
           err,
+          'PLATFORM',
           'No fue posible conectar con el servicio de autenticación. Verifica tu conexión o intenta más tarde.',
         )
       }

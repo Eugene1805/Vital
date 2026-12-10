@@ -13,12 +13,19 @@ export interface IdentityTokens {
   refreshToken: string
 }
 
+export interface IdentityProblemFieldError {
+  field?: string
+  code?: string
+  message?: string
+}
+
 export interface IdentityProblemError {
   status: number
   code: string
   message: string
   retryAfterSeconds?: number
   lockoutUntilGmt6?: string
+  errors?: IdentityProblemFieldError[]
 }
 
 export class IdentityApiError extends Error {
@@ -290,6 +297,15 @@ export function parseProblemDetails(
         : undefined
     const lockoutUntilGmt6 =
       typeof record.lockoutUntilGmt6 === 'string' ? record.lockoutUntilGmt6 : undefined
+    const errors = Array.isArray(record.errors)
+      ? record.errors
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .map((item) => ({
+            field: typeof item.field === 'string' ? item.field : undefined,
+            code: typeof item.code === 'string' ? item.code : undefined,
+            message: typeof item.message === 'string' ? item.message : undefined,
+          }))
+      : undefined
 
     return {
       status,
@@ -297,6 +313,7 @@ export function parseProblemDetails(
       message,
       retryAfterSeconds,
       lockoutUntilGmt6,
+      errors,
     }
   }
 
@@ -316,6 +333,8 @@ async function readJsonSafe(response: Response): Promise<unknown> {
     return null
   }
 }
+
+const inflightRefreshes = new Map<string, Promise<IdentityAuthSessionResponse>>()
 
 export function createIdentityClient(baseUrl: string) {
   const normalizedBase = baseUrl.replace(/\/+$/, '')
@@ -359,15 +378,29 @@ export function createIdentityClient(baseUrl: string) {
   }
 
   async function refreshTokens(refreshToken: string): Promise<IdentityAuthSessionResponse> {
-    const session = await rawRequest<IdentityAuthSessionResponse>('/v1/auth/refresh', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken }),
-    })
-    saveIdentityTokens({
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-    })
-    return session
+    const existing = inflightRefreshes.get(refreshToken)
+    if (existing) {
+      return existing
+    }
+
+    const promise = (async () => {
+      const session = await rawRequest<IdentityAuthSessionResponse>('/v1/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      })
+      saveIdentityTokens({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      })
+      return session
+    })()
+
+    inflightRefreshes.set(refreshToken, promise)
+    try {
+      return await promise
+    } finally {
+      inflightRefreshes.delete(refreshToken)
+    }
   }
 
   async function requestWithAutoRefresh<T>(
@@ -386,10 +419,19 @@ export function createIdentityClient(baseUrl: string) {
       return await rawRequest<T>(path, init, tokens.accessToken, onResponse)
     } catch (err) {
       if (err instanceof IdentityApiError && err.problem.status === 401) {
+        const latestTokens = loadIdentityTokens()
+        if (latestTokens && latestTokens.accessToken !== tokens.accessToken) {
+          return await rawRequest<T>(path, init, latestTokens.accessToken, onResponse)
+        }
+
         try {
           const refreshed = await refreshTokens(tokens.refreshToken)
           return await rawRequest<T>(path, init, refreshed.accessToken, onResponse)
         } catch (refreshErr) {
+          const postFailureTokens = loadIdentityTokens()
+          if (postFailureTokens && postFailureTokens.accessToken !== tokens.accessToken) {
+            return await rawRequest<T>(path, init, postFailureTokens.accessToken, onResponse)
+          }
           clearIdentityTokens()
           throw refreshErr
         }

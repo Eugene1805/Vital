@@ -32,8 +32,12 @@ function extractConflictDetails(
   message: string,
   slots?: string[],
 ): string {
-  if (!slots || slots.length === 0) return message
-  return `${message} Bloques en conflicto: ${slots.join(', ')}.`
+  const baseMessage = message.replace(/\s*Bloques en conflicto:.*$/i, '').trim()
+  if (!slots || slots.length === 0) return baseMessage
+  const maxVisible = 4
+  const preview = slots.slice(0, maxVisible).join(' · ')
+  const extra = slots.length > maxVisible ? ` (+${slots.length - maxVisible} más)` : ''
+  return `${baseMessage} Horarios afectados: ${preview}${extra}.`
 }
 
 function WeeklySlotsEditor({

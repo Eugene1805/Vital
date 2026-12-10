@@ -611,7 +611,7 @@ export function IntegratedEncounter() {
       setFeedback('La atención fue finalizada correctamente.')
       encounter.reload()
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(formatPreparationError(failure))
     } finally {
       setBusy(false)
     }
@@ -943,6 +943,26 @@ function Preparations({
   )
 }
 
+function formatPreparationError(failure: unknown): string {
+  const raw = failure instanceof Error ? failure.message : String(failure ?? '')
+  const lower = raw.toLowerCase()
+  if (
+    lower.includes('validation') ||
+    lower.includes('at least one') ||
+    lower.includes('preliminary') ||
+    lower.includes('measurement')
+  ) {
+    return 'Verifica los datos de la preparación preliminar: captura al menos un signo vital o antecedente con valores válidos.'
+  }
+  if (lower.includes('concurrency') || lower.includes('conflict')) {
+    return 'La preparación fue modificada recientemente. Recarga la vista e inténtalo de nuevo.'
+  }
+  if (lower.includes('forbidden') || lower.includes('scope')) {
+    return 'No tienes autorización para registrar o modificar esta preparación preliminar.'
+  }
+  return raw || 'No fue posible guardar la preparación preliminar.'
+}
+
 function PreparationForm({
   path,
   preparation,
@@ -980,7 +1000,7 @@ function PreparationForm({
       )
       onSaved()
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(formatPreparationError(failure))
     } finally {
       setBusy(false)
     }
@@ -1070,7 +1090,7 @@ function EncounterIndications({
       setFeedback('Indicación registrada correctamente.')
       indications.reload()
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(formatPreparationError(failure))
     } finally {
       setBusy(false)
     }
@@ -1280,7 +1300,7 @@ function NotePanel({
       setFeedback('Borrador guardado correctamente.')
       reload()
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(formatPreparationError(failure))
     } finally {
       setBusy(false)
     }
@@ -1298,7 +1318,7 @@ function NotePanel({
       setConfirmClose(false)
       reload()
     } catch (failure) {
-      setError((failure as Error).message)
+      setError(formatPreparationError(failure))
     } finally {
       setBusy(false)
     }
