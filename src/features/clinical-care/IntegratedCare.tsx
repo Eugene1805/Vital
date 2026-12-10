@@ -945,6 +945,23 @@ function Preparations({
 
 function formatPreparationError(failure: unknown): string {
   const raw = failure instanceof Error ? failure.message : String(failure ?? '')
+  const rangeMatch = raw.match(/([A-Za-z0-9_]+)\s+must\s+be\s+between\s+([0-9.,]+)\s+and\s+([0-9.,]+)/i)
+  if (rangeMatch) {
+    const fieldLabels: Record<string, string> = {
+      weightkg: 'El peso (kg)',
+      heightcm: 'La estatura (cm)',
+      temperaturecelsius: 'La temperatura (°C)',
+      systolicbloodpressuremmhg: 'La presión sistólica (mmHg)',
+      diastolicbloodpressuremmhg: 'La presión diastólica (mmHg)',
+      heartratebpm: 'El pulso (latidos/min)',
+      respiratoryraterpm: 'La frecuencia respiratoria (resp/min)',
+      oxygensaturationpercent: 'La saturación (%)',
+      capillaryglucosemgdl: 'La glucosa capilar (mg/dL)',
+    }
+    const label = fieldLabels[rangeMatch[1].toLowerCase()] ?? 'El valor capturado'
+    return `${label} debe estar entre ${rangeMatch[2]} y ${rangeMatch[3]}.`
+  }
+
   const lower = raw.toLowerCase()
   if (
     lower.includes('validation') ||

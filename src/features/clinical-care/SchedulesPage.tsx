@@ -12,11 +12,13 @@ import { ClockIcon } from '../../design-system/Icons.tsx'
 import { StatusBadge } from '../../design-system/StatusBadge.tsx'
 import type {
   Appointment,
+  PatientAdminRecord,
   ScheduleDayOfWeek,
   ScheduleTimeSlot,
   SpecialistScheduleException,
 } from '../../domain/types.ts'
 import { useMockStore } from '../../mocks/useMockStore.ts'
+import { listVisiblePatients } from '../../services/clinicalClient.ts'
 import {
   AgendaApiError,
   createAgendaClient,
@@ -210,6 +212,7 @@ export function SchedulesPage() {
     effectiveWeeklySlots: ScheduleTimeSlot[]
     exceptions: SpecialistScheduleException[]
     ownAppointments: AgendaAppointmentDto[]
+    visiblePatients: PatientAdminRecord[]
   } | null>(null)
   const [liveLoadErrorKey, setLiveLoadErrorKey] = useState<string | null>(null)
 
@@ -268,12 +271,30 @@ export function SchedulesPage() {
     if (authMode !== 'identity' || !currentTenant || !targetSpecialistId) return
     const requestKey = `${currentTenant.id}:${targetSpecialistId}:${isSpecialistSelf ? 'self' : 'admin'}`
     try {
-      const [clinicData, closuresData, specData, ownApts] = await Promise.all([
+      const [clinicData, closuresData, specData, ownApts, patientsPage] = await Promise.all([
         agendaClient.getClinicSchedule(),
         agendaClient.listClinicClosures(),
         agendaClient.getSpecialistSchedule(targetSpecialistId),
         isSpecialistSelf ? agendaClient.listAppointments() : Promise.resolve(null),
+        isSpecialistSelf
+          ? listVisiblePatients({ pageSize: 100 }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
       ])
+      const visiblePatients: PatientAdminRecord[] = patientsPage.items.map((p) => ({
+        id: p.patientId.toLowerCase(),
+        tenantId: currentTenant.id,
+        patientCode: p.patientCode,
+        fullName: p.fullName,
+        birthYear: p.birthYear,
+        birthDateGmt6: '',
+        phone: '',
+        primarySpecialistId: null,
+        treatingSpecialistIds: [],
+        registeredByAccountId: '',
+        registeredByName: '',
+        createdAtGmt6: '',
+        updatedAtGmt6: '',
+      }))
       setLiveSnapshot({
         loadedKey: requestKey,
         clinicSlots: clinicData.slots,
@@ -290,6 +311,7 @@ export function SchedulesPage() {
           tenantId: currentTenant.id,
         })),
         ownAppointments: ownApts?.items ?? [],
+        visiblePatients,
       })
       setLiveLoadErrorKey(null)
     } catch (err) {
@@ -318,9 +340,27 @@ export function SchedulesPage() {
       agendaClient.listClinicClosures(),
       agendaClient.getSpecialistSchedule(targetSpecialistId),
       isSpecialistSelf ? agendaClient.listAppointments() : Promise.resolve(null),
+      isSpecialistSelf
+        ? listVisiblePatients({ pageSize: 100 }).catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] }),
     ])
-      .then(([clinicData, closuresData, specData, ownApts]) => {
+      .then(([clinicData, closuresData, specData, ownApts, patientsPage]) => {
         if (cancelled) return
+        const visiblePatients: PatientAdminRecord[] = patientsPage.items.map((p) => ({
+          id: p.patientId.toLowerCase(),
+          tenantId: currentTenant.id,
+          patientCode: p.patientCode,
+          fullName: p.fullName,
+          birthYear: p.birthYear,
+          birthDateGmt6: '',
+          phone: '',
+          primarySpecialistId: null,
+          treatingSpecialistIds: [],
+          registeredByAccountId: '',
+          registeredByName: '',
+          createdAtGmt6: '',
+          updatedAtGmt6: '',
+        }))
         setLiveSnapshot({
           loadedKey: requestKey,
           clinicSlots: clinicData.slots,
@@ -337,6 +377,7 @@ export function SchedulesPage() {
             tenantId: currentTenant.id,
           })),
           ownAppointments: ownApts?.items ?? [],
+          visiblePatients,
         })
         setLiveLoadErrorKey(null)
       })
@@ -1029,7 +1070,10 @@ export function SchedulesPage() {
             ) : (
               <ul className="space-y-2">
                 {liveOwnAppointments.map((apt) => {
-                  const patientInfo = resolvePatientDisplayBff(apt.patientId, patients)
+                  const patientInfo = resolvePatientDisplayBff(
+                    apt.patientId,
+                    activeLive?.visiblePatients ?? patients,
+                  )
                   return (
                     <li
                       key={apt.id}
