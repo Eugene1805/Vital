@@ -27,7 +27,29 @@ export class PrescriptionApiError extends Error {
   }
 }
 
+export interface MedicationCatalogItemDto {
+  id: string
+  code: string
+  genericName: string
+  commercialName: string | null
+  presentation: string
+  displayName: string
+  administrationRoute: string
+  suggestedDose: string
+  suggestedFrequency: string
+  suggestedDuration: string
+  active: boolean
+  updatedAtGmt6?: string
+}
+
+export interface MedicationCatalogSearchResponse {
+  total: number
+  query: string
+  items: MedicationCatalogItemDto[]
+}
+
 export interface PrescriptionItemInputDto {
+  medicationCatalogId?: string | null
   medication: string
   dose: string
   frequency: string
@@ -37,6 +59,7 @@ export interface PrescriptionItemInputDto {
 
 export interface PrescriptionItemDto {
   id: string
+  medicationCatalogId?: string | null
   sortOrder: number
   medication: string
   dose: string
@@ -199,6 +222,7 @@ function normalizeStatus(status: string): PrescriptionStatus {
 function mapItemDtoToDomain(item: PrescriptionItemDto): PrescriptionItem {
   return {
     id: item.id,
+    medicationCatalogId: item.medicationCatalogId ?? null,
     medication: item.medication,
     dose: item.dose,
     frequency: item.frequency,
@@ -360,6 +384,15 @@ export function createPrescriptionClient(baseUrl: string) {
   }
 
   return {
+    searchMedications(query: string, limit = 15): Promise<MedicationCatalogSearchResponse> {
+      const search = new URLSearchParams()
+      if (query.trim()) search.set('q', query.trim())
+      search.set('limit', String(limit))
+      return requestJson<MedicationCatalogSearchResponse>(`/v1/medications?${search.toString()}`, {
+        method: 'GET',
+      })
+    },
+
     listPrescriptions(params?: {
       recordId?: string
       patientId?: string

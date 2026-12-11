@@ -20,6 +20,7 @@ import {
   type PrescriptionItemInputDto,
 } from '../../services/prescriptionClient.ts'
 import { PrescriptionHtmlPreviewPanel } from './PrescriptionHtmlPreviewPanel.tsx'
+import { MedicationAutocompleteInput } from './MedicationAutocompleteInput.tsx'
 
 const client = createPrescriptionClient('')
 const itemFields = [
@@ -142,6 +143,7 @@ export function IntegratedPrescriptions({
     try {
       const issued = await client.issuePrescription(confirmIssue.id, {
         items: confirmIssue.items.map((m) => ({
+          medicationCatalogId: m.medicationCatalogId ?? null,
           medication: m.medication,
           dose: m.dose,
           frequency: m.frequency,
@@ -461,27 +463,42 @@ function DraftEditor({
   onCancel?: () => void
 }) {
   const [medications, setMedications] = useState(() =>
-    (draft?.items ?? [{ medication: '', dose: '', frequency: '', duration: '', notes: '' }]).map(
-      (item) => ({ ...item, formKey: crypto.randomUUID() }),
-    ),
+    (
+      draft?.items ?? [
+        { medicationCatalogId: null, medication: '', dose: '', frequency: '', duration: '', notes: '' },
+      ]
+    ).map((item) => ({
+      medicationCatalogId: item.medicationCatalogId ?? null,
+      medication: item.medication ?? '',
+      dose: item.dose ?? '',
+      frequency: item.frequency ?? '',
+      duration: item.duration ?? '',
+      notes: item.notes ?? '',
+      formKey: crypto.randomUUID(),
+    })),
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  function updateItem(
+    formKey: string,
+    updater: (prev: (typeof medications)[number]) => (typeof medications)[number],
+  ) {
+    setMedications((prev) => prev.map((item) => (item.formKey === formKey ? updater(item) : item)))
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
     const issue = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'issue'
-    const items = medications.map(({ formKey }): PrescriptionItemInputDto => {
-      const field = (name: string) => String(values.get(formKey + ':' + name) ?? '').trim()
-      return {
-        medication: field('medication'),
-        dose: field('dose'),
-        frequency: field('frequency'),
-        duration: field('duration'),
-        notes: field('notes'),
-      }
-    })
+    const items: PrescriptionItemInputDto[] = medications.map((item) => ({
+      medicationCatalogId: item.medicationCatalogId ?? null,
+      medication: item.medication.trim(),
+      dose: item.dose.trim(),
+      frequency: item.frequency.trim(),
+      duration: item.duration.trim(),
+      notes: item.notes.trim(),
+    }))
     const generalInstructions = String(values.get('generalInstructions') ?? '').trim()
     setBusy(true)
     setError('')
@@ -518,14 +535,49 @@ function DraftEditor({
               label={label}
               required={field !== 'notes'}
             >
-              <input
-                id={`${item.formKey}-${field}`}
-                className={INPUT_CLASS}
-                name={`${item.formKey}:${field}`}
-                defaultValue={item[field] ?? ''}
-                required={field !== 'notes'}
-                maxLength={limit}
-              />
+              {field === 'medication' ? (
+                <MedicationAutocompleteInput
+                  id={`${item.formKey}-${field}`}
+                  name={`${item.formKey}:${field}`}
+                  value={item.medication}
+                  disabled={busy}
+                  required
+                  maxLength={limit}
+                  onChange={(nextVal) =>
+                    updateItem(item.formKey, (prev) => ({
+                      ...prev,
+                      medication: nextVal,
+                      medicationCatalogId: null,
+                    }))
+                  }
+                  onSelectCatalogItem={(selected) =>
+                    updateItem(item.formKey, (prev) => ({
+                      ...prev,
+                      medicationCatalogId: selected.id,
+                      medication: selected.displayName,
+                      dose: prev.dose.trim() ? prev.dose : selected.suggestedDose,
+                      frequency: prev.frequency.trim() ? prev.frequency : selected.suggestedFrequency,
+                      duration: prev.duration.trim() ? prev.duration : selected.suggestedDuration,
+                    }))
+                  }
+                />
+              ) : (
+                <input
+                  id={`${item.formKey}-${field}`}
+                  className={INPUT_CLASS}
+                  name={`${item.formKey}:${field}`}
+                  value={item[field] ?? ''}
+                  disabled={busy}
+                  required={field !== 'notes'}
+                  maxLength={limit}
+                  onChange={(event) =>
+                    updateItem(item.formKey, (prev) => ({
+                      ...prev,
+                      [field]: event.target.value,
+                    }))
+                  }
+                />
+              )}
             </FormField>
           ))}
           {medications.length > 1 ? (
@@ -556,6 +608,7 @@ function DraftEditor({
             ...items,
             {
               formKey: crypto.randomUUID(),
+              medicationCatalogId: null,
               medication: '',
               dose: '',
               frequency: '',

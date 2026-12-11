@@ -215,6 +215,7 @@ export type PrescriptionStatus = 'BORRADOR' | 'EMITIDA' | 'ANULADA'
 
 export interface PrescriptionItem {
   id: string
+  medicationCatalogId?: string | null
   medication: string
   dose: string
   frequency: string
@@ -445,6 +446,7 @@ export type ClinicKpiKey =
   | 'COMPLETED_CONSULTATIONS'
   | 'RECORDED_PAYMENTS'
   | 'CUTS_STATUS'
+  | 'OPERATING_ROOM_USAGE'
 
 export interface KpiEnvelope<TKey extends string, TData> {
   kpiKey: TKey
@@ -518,6 +520,109 @@ export interface ClinicScheduleConfig {
   slots: ScheduleTimeSlot[]
   updatedByName: string | null
   updatedAtGmt6: string | null
+}
+
+export interface ConsultationRoom {
+  id: string
+  tenantId: string
+  code: string
+  name: string
+  location: string | null
+  active: boolean
+  createdAtGmt6: string
+  updatedAtGmt6: string
+}
+
+export interface ConsultationRoomAssignment {
+  id: string
+  tenantId: string
+  consultationRoomId: string
+  roomCode: string
+  roomName: string
+  specialistId: string
+  specialistName: string
+  startDateGmt6: string
+  endDateGmt6: string
+  dailyStartTime: string
+  dailyEndTime: string
+  daysOfWeek: ScheduleDayOfWeek[]
+  notes: string | null
+  active: boolean
+  updatedAtGmt6: string
+}
+
+export interface OperatingRoom {
+  id: string
+  tenantId: string
+  code: string
+  name: string
+  location: string | null
+  equipmentNotes: string | null
+  active: boolean
+  createdAtGmt6: string
+  updatedAtGmt6: string
+}
+
+export type OperatingRoomReservationStatus =
+  | 'PENDIENTE_CONFIRMACION'
+  | 'CONFIRMADA'
+  | 'RECHAZADA'
+  | 'CANCELADA'
+  | 'COMPLETADA'
+
+export interface OperatingRoomReservation {
+  id: string
+  tenantId: string
+  operatingRoomId: string
+  operatingRoomCode: string
+  operatingRoomName: string
+  specialistId: string
+  specialistName: string
+  requestedByAccountId: string
+  requestedByName: string
+  requestedByRole: OrgRole | string
+  reservedStartGmt6: string
+  reservedEndGmt6: string
+  durationMinutes: number
+  purpose: string
+  status: OperatingRoomReservationStatus
+  decidedByName: string | null
+  decisionNote: string | null
+  decidedAtGmt6: string | null
+  updatedAtGmt6: string
+}
+
+export interface OperatingRoomStatusBreakdown {
+  PENDIENTE_CONFIRMACION: number
+  CONFIRMADA: number
+  RECHAZADA: number
+  CANCELADA: number
+  COMPLETADA: number
+}
+
+export interface OperatingRoomUsageByRoom {
+  operatingRoomId: string
+  roomCode: string
+  roomName: string
+  active: boolean
+  totalReservations: number
+  confirmedCount: number
+  completedCount: number
+  pendingCount: number
+  rejectedCount: number
+  cancelledCount: number
+  confirmedHours: number
+  utilizationRatePct: number
+}
+
+export interface OperatingRoomUsageData {
+  totalOperatingRooms: number
+  activeOperatingRooms: number
+  totalReservations: number
+  byStatus: OperatingRoomStatusBreakdown
+  confirmedHours: number
+  pendingHours: number
+  byRoom: OperatingRoomUsageByRoom[]
 }
 
 export interface SpecialistScheduleConfig {

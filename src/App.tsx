@@ -15,6 +15,7 @@ import {
   IntegratedTriage,
 } from './features/clinical-care/IntegratedCare.tsx'
 import { EncounterWorkspacePage } from './features/clinical-care/EncounterWorkspacePage.tsx'
+import { FacilityResourcesPage } from './features/clinical-care/FacilityResourcesPage.tsx'
 import { OpenNotesPage } from './features/clinical-care/OpenNotesPage.tsx'
 import { PatientTriagePage } from './features/clinical-care/PatientTriagePage.tsx'
 import { SchedulesPage } from './features/clinical-care/SchedulesPage.tsx'
@@ -257,6 +258,17 @@ function App() {
           />
 
           <Route
+            path="/admin/resources"
+            element={
+              <RouteGuard scope="CLINIC_ADMIN_OR_AUX">
+                <AdminClinicLayout>
+                  <FacilityResourcesPage />
+                </AdminClinicLayout>
+              </RouteGuard>
+            }
+          />
+
+          <Route
             path="/admin/patients/:id/triage"
             element={
               <RouteGuard scope="CLINIC_AUXILIAR">
@@ -361,6 +373,17 @@ function App() {
               <RouteGuard scope="CLINIC_CLINICAL">
                 <ClinicalLayout>
                   <SchedulesPage />
+                </ClinicalLayout>
+              </RouteGuard>
+            }
+          />
+
+          <Route
+            path="/clinical/resources"
+            element={
+              <RouteGuard scope="CLINIC_CLINICAL">
+                <ClinicalLayout>
+                  <FacilityResourcesPage />
                 </ClinicalLayout>
               </RouteGuard>
             }

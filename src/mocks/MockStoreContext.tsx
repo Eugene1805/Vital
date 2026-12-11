@@ -33,8 +33,12 @@ import type {
   ClinicalRecord,
   ClinicalStudyDocument,
   ClinicTenant,
+  ConsultationRoom,
+  ConsultationRoomAssignment,
   EncounterChargeSheet,
   HistoryProvenance,
+  OperatingRoom,
+  OperatingRoomReservation,
   OrgRole,
   PatientAdminRecord,
   PatientPayment,
@@ -45,6 +49,7 @@ import type {
   PreliminaryVitals,
   Prescription,
   PrescriptionItem,
+  ScheduleDayOfWeek,
   SchedulePolicyDecision,
   ScheduleTimeSlot,
   SessionState,
@@ -103,9 +108,13 @@ import {
   INITIAL_APPOINTMENTS,
   INITIAL_CHARGE_SHEETS,
   INITIAL_CLINIC_SCHEDULES,
+  INITIAL_CONSULTATION_ROOM_ASSIGNMENTS,
+  INITIAL_CONSULTATION_ROOMS,
   INITIAL_CUTS,
   INITIAL_ENCOUNTERS,
   INITIAL_HISTORY_ENTRIES,
+  INITIAL_OPERATING_ROOM_RESERVATIONS,
+  INITIAL_OPERATING_ROOMS,
   INITIAL_PATIENTS,
   INITIAL_PAYMENTS,
   INITIAL_PREPARATIONS,
@@ -129,6 +138,10 @@ interface StoreSnapshot {
   clinicSchedules: ClinicScheduleConfig[]
   specialistSchedules: SpecialistScheduleConfig[]
   scheduleExceptions: SpecialistScheduleException[]
+  consultationRooms: ConsultationRoom[]
+  consultationRoomAssignments: ConsultationRoomAssignment[]
+  operatingRooms: OperatingRoom[]
+  operatingRoomReservations: OperatingRoomReservation[]
   preparations: PreliminaryPreparation[]
   encounters: ClinicalEncounter[]
   historyEntries: ClinicalHistoryEntry[]
@@ -261,6 +274,10 @@ export interface MockStoreContextValue {
   clinicSchedules: ClinicScheduleConfig[]
   specialistSchedules: SpecialistScheduleConfig[]
   scheduleExceptions: SpecialistScheduleException[]
+  consultationRooms: ConsultationRoom[]
+  consultationRoomAssignments: ConsultationRoomAssignment[]
+  operatingRooms: OperatingRoom[]
+  operatingRoomReservations: OperatingRoomReservation[]
   agendaApiUrl: string
   billingApiUrl: string
   documentsApiUrl: string
@@ -434,6 +451,42 @@ export interface MockStoreContextValue {
   ) => PolicyDecision
   confirmSpecialistCut: (cutId: string) => PolicyDecision
   observeSpecialistCut: (cutId: string, comment: string) => PolicyDecision
+  createConsultationRoom: (input: {
+    code: string
+    name: string
+    location?: string
+  }) => PolicyDecision
+  toggleConsultationRoomActive: (roomId: string) => PolicyDecision
+  createConsultationRoomAssignment: (input: {
+    consultationRoomId: string
+    specialistId: string
+    startDateGmt6: string
+    endDateGmt6: string
+    dailyStartTime: string
+    dailyEndTime: string
+    daysOfWeek: ScheduleDayOfWeek[]
+    notes?: string
+  }) => PolicyDecision
+  removeConsultationRoomAssignment: (assignmentId: string) => PolicyDecision
+  createOperatingRoom: (input: {
+    code: string
+    name: string
+    location?: string
+    equipmentNotes?: string
+  }) => PolicyDecision
+  toggleOperatingRoomActive: (operatingRoomId: string) => PolicyDecision
+  requestOperatingRoomReservation: (input: {
+    operatingRoomId: string
+    specialistId?: string
+    reservedStartGmt6: string
+    durationMinutes: number
+    purpose: string
+  }) => PolicyDecision
+  decideOperatingRoomReservation: (
+    reservationId: string,
+    action: 'CONFIRM' | 'REJECT' | 'COMPLETE' | 'CANCEL',
+    note?: string,
+  ) => PolicyDecision
   resetDemoData: () => void
 }
 
@@ -474,6 +527,18 @@ function loadInitialSnapshot(): StoreSnapshot {
           scheduleExceptions: Array.isArray(parsed.scheduleExceptions)
             ? parsed.scheduleExceptions
             : INITIAL_SCHEDULE_EXCEPTIONS,
+          consultationRooms: Array.isArray(parsed.consultationRooms)
+            ? parsed.consultationRooms
+            : INITIAL_CONSULTATION_ROOMS,
+          consultationRoomAssignments: Array.isArray(parsed.consultationRoomAssignments)
+            ? parsed.consultationRoomAssignments
+            : INITIAL_CONSULTATION_ROOM_ASSIGNMENTS,
+          operatingRooms: Array.isArray(parsed.operatingRooms)
+            ? parsed.operatingRooms
+            : INITIAL_OPERATING_ROOMS,
+          operatingRoomReservations: Array.isArray(parsed.operatingRoomReservations)
+            ? parsed.operatingRoomReservations
+            : INITIAL_OPERATING_ROOM_RESERVATIONS,
           preparations: parsed.preparations,
           encounters: parsed.encounters,
           historyEntries: parsed.historyEntries,
@@ -498,6 +563,10 @@ function loadInitialSnapshot(): StoreSnapshot {
     clinicSchedules: INITIAL_CLINIC_SCHEDULES,
     specialistSchedules: INITIAL_SPECIALIST_SCHEDULES,
     scheduleExceptions: INITIAL_SCHEDULE_EXCEPTIONS,
+    consultationRooms: INITIAL_CONSULTATION_ROOMS,
+    consultationRoomAssignments: INITIAL_CONSULTATION_ROOM_ASSIGNMENTS,
+    operatingRooms: INITIAL_OPERATING_ROOMS,
+    operatingRoomReservations: INITIAL_OPERATING_ROOM_RESERVATIONS,
     preparations: INITIAL_PREPARATIONS,
     encounters: INITIAL_ENCOUNTERS,
     historyEntries: INITIAL_HISTORY_ENTRIES,
@@ -3351,6 +3420,527 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     return { allowed: true }
   }
 
+  const createConsultationRoom = (input: {
+    code: string
+    name: string
+    location?: string
+  }): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede registrar consultorios.',
+      }
+    }
+    const code = input.code.trim().toUpperCase()
+    const name = input.name.trim()
+    if (!code || !name) {
+      return {
+        allowed: false,
+        code: 'INVALID_FACILITY',
+        message: 'Captura el identificador y el nombre del consultorio.',
+      }
+    }
+    const duplicate = snapshot.consultationRooms.some(
+      (r) => r.tenantId === currentTenant.id && r.code.toUpperCase() === code,
+    )
+    if (duplicate) {
+      return {
+        allowed: false,
+        code: 'CONSULTATION_ROOM_DUPLICATE_CODE',
+        message: `Ya existe un consultorio con identificador ${code} en esta clínica.`,
+      }
+    }
+    const nowIso = nowGmt6Iso()
+    const room: ConsultationRoom = {
+      id: makeId('croom'),
+      tenantId: currentTenant.id,
+      code,
+      name,
+      location: input.location?.trim() || null,
+      active: true,
+      createdAtGmt6: nowIso,
+      updatedAtGmt6: nowIso,
+    }
+    setSnapshot((prev) => ({ ...prev, consultationRooms: [...prev.consultationRooms, room] }))
+    return { allowed: true }
+  }
+
+  const toggleConsultationRoomActive = (roomId: string): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede actualizar consultorios.',
+      }
+    }
+    const nowIso = nowGmt6Iso()
+    setSnapshot((prev) => ({
+      ...prev,
+      consultationRooms: prev.consultationRooms.map((r) =>
+        r.id === roomId && r.tenantId === currentTenant.id
+          ? { ...r, active: !r.active, updatedAtGmt6: nowIso }
+          : r,
+      ),
+    }))
+    return { allowed: true }
+  }
+
+  const createConsultationRoomAssignment = (input: {
+    consultationRoomId: string
+    specialistId: string
+    startDateGmt6: string
+    endDateGmt6: string
+    dailyStartTime: string
+    dailyEndTime: string
+    daysOfWeek: ScheduleDayOfWeek[]
+    notes?: string
+  }): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede asignar horarios de consultorio.',
+      }
+    }
+    const room = snapshot.consultationRooms.find(
+      (r) => r.id === input.consultationRoomId && r.tenantId === currentTenant.id && r.active,
+    )
+    if (!room) {
+      return {
+        allowed: false,
+        code: 'CONSULTATION_ROOM_UNAVAILABLE',
+        message: 'El consultorio seleccionado no existe o está inactivo.',
+      }
+    }
+    const specialist = snapshot.accounts.find(
+      (a) =>
+        a.id === input.specialistId &&
+        a.tenantId === currentTenant.id &&
+        a.role === 'ESPECIALISTA' &&
+        a.active,
+    )
+    if (!specialist) {
+      return {
+        allowed: false,
+        code: 'INVALID_SPECIALIST',
+        message: 'Selecciona un especialista activo de la clínica.',
+      }
+    }
+    if (!input.startDateGmt6 || !input.endDateGmt6 || input.endDateGmt6 < input.startDateGmt6) {
+      return {
+        allowed: false,
+        code: 'INVALID_DATE_RANGE',
+        message: 'La fecha de fin debe ser igual o posterior a la fecha de inicio.',
+      }
+    }
+    if (!input.dailyStartTime || !input.dailyEndTime || input.dailyEndTime <= input.dailyStartTime) {
+      return {
+        allowed: false,
+        code: 'INVALID_TIME_RANGE',
+        message: 'La hora de fin diaria debe ser posterior a la hora de inicio.',
+      }
+    }
+    if (!input.daysOfWeek || input.daysOfWeek.length === 0) {
+      return {
+        allowed: false,
+        code: 'DAYS_REQUIRED',
+        message: 'Selecciona al menos un día de la semana para el turno.',
+      }
+    }
+
+    const activeAssignments = snapshot.consultationRoomAssignments.filter(
+      (a) => a.tenantId === currentTenant.id && a.active,
+    )
+    const overlaps = (a: ConsultationRoomAssignment) =>
+      a.startDateGmt6 <= input.endDateGmt6 &&
+      input.startDateGmt6 <= a.endDateGmt6 &&
+      a.daysOfWeek.some((day) => input.daysOfWeek.includes(day)) &&
+      a.dailyStartTime < input.dailyEndTime &&
+      input.dailyStartTime < a.dailyEndTime
+
+    const roomConflict = activeAssignments.find(
+      (a) => a.consultationRoomId === room.id && overlaps(a),
+    )
+    if (roomConflict) {
+      return {
+        allowed: false,
+        code: 'CONSULTATION_ROOM_ASSIGNMENT_CONFLICT',
+        message: `El consultorio ${room.code} ya está asignado a ${roomConflict.specialistName} en un horario traslapado (${roomConflict.dailyStartTime}-${roomConflict.dailyEndTime}).`,
+      }
+    }
+    const specConflict = activeAssignments.find(
+      (a) => a.specialistId === specialist.id && overlaps(a),
+    )
+    if (specConflict) {
+      return {
+        allowed: false,
+        code: 'SPECIALIST_ROOM_ASSIGNMENT_CONFLICT',
+        message: `${specialist.fullName} ya tiene asignado el consultorio ${specConflict.roomCode} en un horario traslapado.`,
+      }
+    }
+
+    const nowIso = nowGmt6Iso()
+    const created: ConsultationRoomAssignment = {
+      id: makeId('crassign'),
+      tenantId: currentTenant.id,
+      consultationRoomId: room.id,
+      roomCode: room.code,
+      roomName: room.name,
+      specialistId: specialist.id,
+      specialistName: specialist.fullName,
+      startDateGmt6: input.startDateGmt6,
+      endDateGmt6: input.endDateGmt6,
+      dailyStartTime: input.dailyStartTime,
+      dailyEndTime: input.dailyEndTime,
+      daysOfWeek: input.daysOfWeek,
+      notes: input.notes?.trim() || null,
+      active: true,
+      updatedAtGmt6: nowIso,
+    }
+    setSnapshot((prev) => ({
+      ...prev,
+      consultationRoomAssignments: [...prev.consultationRoomAssignments, created],
+    }))
+    return { allowed: true }
+  }
+
+  const removeConsultationRoomAssignment = (assignmentId: string): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede retirar asignaciones.',
+      }
+    }
+    const nowIso = nowGmt6Iso()
+    setSnapshot((prev) => ({
+      ...prev,
+      consultationRoomAssignments: prev.consultationRoomAssignments.map((a) =>
+        a.id === assignmentId && a.tenantId === currentTenant.id
+          ? { ...a, active: false, updatedAtGmt6: nowIso }
+          : a,
+      ),
+    }))
+    return { allowed: true }
+  }
+
+  const createOperatingRoom = (input: {
+    code: string
+    name: string
+    location?: string
+    equipmentNotes?: string
+  }): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede registrar quirófanos.',
+      }
+    }
+    const code = input.code.trim().toUpperCase()
+    const name = input.name.trim()
+    if (!code || !name) {
+      return {
+        allowed: false,
+        code: 'INVALID_FACILITY',
+        message: 'Captura el identificador y el nombre del quirófano.',
+      }
+    }
+    const duplicate = snapshot.operatingRooms.some(
+      (r) => r.tenantId === currentTenant.id && r.code.toUpperCase() === code,
+    )
+    if (duplicate) {
+      return {
+        allowed: false,
+        code: 'OPERATING_ROOM_DUPLICATE_CODE',
+        message: `Ya existe un quirófano con identificador ${code} en esta clínica.`,
+      }
+    }
+    const nowIso = nowGmt6Iso()
+    const room: OperatingRoom = {
+      id: makeId('or'),
+      tenantId: currentTenant.id,
+      code,
+      name,
+      location: input.location?.trim() || null,
+      equipmentNotes: input.equipmentNotes?.trim() || null,
+      active: true,
+      createdAtGmt6: nowIso,
+      updatedAtGmt6: nowIso,
+    }
+    setSnapshot((prev) => ({ ...prev, operatingRooms: [...prev.operatingRooms, room] }))
+    return { allowed: true }
+  }
+
+  const toggleOperatingRoomActive = (operatingRoomId: string): PolicyDecision => {
+    if (!currentUser || !currentTenant || currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede actualizar quirófanos.',
+      }
+    }
+    const nowIso = nowGmt6Iso()
+    setSnapshot((prev) => ({
+      ...prev,
+      operatingRooms: prev.operatingRooms.map((r) =>
+        r.id === operatingRoomId && r.tenantId === currentTenant.id
+          ? { ...r, active: !r.active, updatedAtGmt6: nowIso }
+          : r,
+      ),
+    }))
+    return { allowed: true }
+  }
+
+  const requestOperatingRoomReservation = (input: {
+    operatingRoomId: string
+    specialistId?: string
+    reservedStartGmt6: string
+    durationMinutes: number
+    purpose: string
+  }): PolicyDecision => {
+    if (!currentUser || !currentTenant) {
+      return { allowed: false, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
+    }
+    if (currentUser.role !== 'ESPECIALISTA' && currentUser.role !== 'AUXILIAR') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_RESERVATION_ROLE',
+        message: 'Solo un especialista o asistente vinculado puede solicitar reservas de quirófano.',
+      }
+    }
+    const room = snapshot.operatingRooms.find(
+      (r) => r.id === input.operatingRoomId && r.tenantId === currentTenant.id && r.active,
+    )
+    if (!room) {
+      return {
+        allowed: false,
+        code: 'OPERATING_ROOM_UNAVAILABLE',
+        message: 'El quirófano seleccionado no existe o está inactivo.',
+      }
+    }
+    const targetSpecId =
+      currentUser.role === 'ESPECIALISTA' ? currentUser.id : (input.specialistId ?? '')
+    const specialist = snapshot.accounts.find(
+      (a) =>
+        a.id === targetSpecId &&
+        a.tenantId === currentTenant.id &&
+        a.role === 'ESPECIALISTA' &&
+        a.active,
+    )
+    if (!specialist) {
+      return {
+        allowed: false,
+        code: 'INVALID_SPECIALIST',
+        message: 'Selecciona el especialista responsable del procedimiento.',
+      }
+    }
+    if (
+      currentUser.role === 'AUXILIAR' &&
+      !currentUser.linkedSpecialistIds.includes(specialist.id)
+    ) {
+      return {
+        allowed: false,
+        code: 'AUXILIARY_OUT_OF_SCOPE',
+        message: 'No cuentas con vínculo vigente hacia ese especialista.',
+      }
+    }
+    const purpose = input.purpose.trim()
+    if (purpose.length < 3) {
+      return {
+        allowed: false,
+        code: 'PURPOSE_REQUIRED',
+        message: 'Describe el motivo o procedimiento quirúrgico.',
+      }
+    }
+    if (input.durationMinutes < 15 || input.durationMinutes > 720) {
+      return {
+        allowed: false,
+        code: 'INVALID_DURATION',
+        message: 'La duración debe estar entre 15 y 720 minutos.',
+      }
+    }
+    const startMs = Date.parse(input.reservedStartGmt6)
+    if (!Number.isFinite(startMs)) {
+      return {
+        allowed: false,
+        code: 'INVALID_TIMESTAMP',
+        message: 'Selecciona una fecha y hora válidas.',
+      }
+    }
+    const endMs = startMs + input.durationMinutes * 60_000
+    const endGmt6 = `${new Date(endMs - 6 * 3600_000).toISOString().slice(0, 19)}-06:00`
+
+    const conflict = snapshot.operatingRoomReservations.find((r) => {
+      if (r.tenantId !== currentTenant.id || r.operatingRoomId !== room.id) return false
+      if (r.status !== 'CONFIRMADA') return false
+      const existingStart = Date.parse(r.reservedStartGmt6)
+      const existingEnd = Date.parse(r.reservedEndGmt6)
+      return startMs < existingEnd && existingStart < endMs
+    })
+    if (conflict) {
+      return {
+        allowed: false,
+        code: 'OPERATING_ROOM_TIME_CONFLICT',
+        message: `El quirófano ${room.code} ya tiene una reserva confirmada que se empalma con ese horario.`,
+      }
+    }
+
+    const nowIso = nowGmt6Iso()
+    const created: OperatingRoomReservation = {
+      id: makeId('orres'),
+      tenantId: currentTenant.id,
+      operatingRoomId: room.id,
+      operatingRoomCode: room.code,
+      operatingRoomName: room.name,
+      specialistId: specialist.id,
+      specialistName: specialist.fullName,
+      requestedByAccountId: currentUser.id,
+      requestedByName: currentUser.fullName,
+      requestedByRole: currentUser.role,
+      reservedStartGmt6: input.reservedStartGmt6,
+      reservedEndGmt6: endGmt6,
+      durationMinutes: input.durationMinutes,
+      purpose,
+      status: 'PENDIENTE_CONFIRMACION',
+      decidedByName: null,
+      decisionNote: null,
+      decidedAtGmt6: null,
+      updatedAtGmt6: nowIso,
+    }
+    setSnapshot((prev) => ({
+      ...prev,
+      operatingRoomReservations: [created, ...prev.operatingRoomReservations],
+    }))
+    return { allowed: true }
+  }
+
+  const decideOperatingRoomReservation = (
+    reservationId: string,
+    action: 'CONFIRM' | 'REJECT' | 'COMPLETE' | 'CANCEL',
+    note?: string,
+  ): PolicyDecision => {
+    if (!currentUser || !currentTenant) {
+      return { allowed: false, code: 'UNAUTHENTICATED', message: 'Sesión no disponible.' }
+    }
+    const target = snapshot.operatingRoomReservations.find(
+      (r) => r.id === reservationId && r.tenantId === currentTenant.id,
+    )
+    if (!target) {
+      return {
+        allowed: false,
+        code: 'RESERVATION_NOT_FOUND',
+        message: 'La reserva solicitada no existe en esta clínica.',
+      }
+    }
+
+    if (action !== 'CANCEL' && currentUser.role !== 'ADMIN_CLINICA') {
+      return {
+        allowed: false,
+        code: 'FORBIDDEN_FACILITY_ROLE',
+        message: 'Solo el administrador de la clínica puede confirmar, rechazar o completar reservas.',
+      }
+    }
+
+    if (action === 'CANCEL') {
+      const canCancel =
+        currentUser.role === 'ADMIN_CLINICA' ||
+        target.requestedByAccountId === currentUser.id ||
+        (currentUser.role === 'ESPECIALISTA' && target.specialistId === currentUser.id)
+      if (!canCancel) {
+        return {
+          allowed: false,
+          code: 'FORBIDDEN_RESERVATION_CANCEL',
+          message: 'No tienes autorización para cancelar esta reserva.',
+        }
+      }
+      if (
+        target.status !== 'PENDIENTE_CONFIRMACION' &&
+        target.status !== 'CONFIRMADA'
+      ) {
+        return {
+          allowed: false,
+          code: 'INVALID_TRANSITION',
+          message: 'Solo se pueden cancelar reservas pendientes o confirmadas.',
+        }
+      }
+    }
+
+    if (action === 'CONFIRM') {
+      if (target.status !== 'PENDIENTE_CONFIRMACION') {
+        return {
+          allowed: false,
+          code: 'INVALID_TRANSITION',
+          message: 'Solo se pueden confirmar reservas pendientes.',
+        }
+      }
+      const startMs = Date.parse(target.reservedStartGmt6)
+      const endMs = Date.parse(target.reservedEndGmt6)
+      const conflict = snapshot.operatingRoomReservations.find((r) => {
+        if (
+          r.id === target.id ||
+          r.tenantId !== currentTenant.id ||
+          r.operatingRoomId !== target.operatingRoomId ||
+          r.status !== 'CONFIRMADA'
+        ) {
+          return false
+        }
+        return startMs < Date.parse(r.reservedEndGmt6) && Date.parse(r.reservedStartGmt6) < endMs
+      })
+      if (conflict) {
+        return {
+          allowed: false,
+          code: 'OPERATING_ROOM_TIME_CONFLICT',
+          message: `El quirófano ${target.operatingRoomCode} ya cuenta con una reserva confirmada en ese horario.`,
+        }
+      }
+    }
+
+    if (action === 'REJECT' && target.status !== 'PENDIENTE_CONFIRMACION') {
+      return {
+        allowed: false,
+        code: 'INVALID_TRANSITION',
+        message: 'Solo se pueden rechazar reservas pendientes.',
+      }
+    }
+
+    if (action === 'COMPLETE' && target.status !== 'CONFIRMADA') {
+      return {
+        allowed: false,
+        code: 'INVALID_TRANSITION',
+        message: 'Solo se pueden completar reservas confirmadas.',
+      }
+    }
+
+    const nextStatus =
+      action === 'CONFIRM'
+        ? 'CONFIRMADA'
+        : action === 'REJECT'
+          ? 'RECHAZADA'
+          : action === 'COMPLETE'
+            ? 'COMPLETADA'
+            : 'CANCELADA'
+
+    const nowIso = nowGmt6Iso()
+    setSnapshot((prev) => ({
+      ...prev,
+      operatingRoomReservations: prev.operatingRoomReservations.map((r) =>
+        r.id === target.id
+          ? {
+              ...r,
+              status: nextStatus,
+              decidedByName: currentUser.fullName,
+              decisionNote: note?.trim() || r.decisionNote,
+              decidedAtGmt6: nowIso,
+              updatedAtGmt6: nowIso,
+            }
+          : r,
+      ),
+    }))
+    return { allowed: true }
+  }
+
   const resetDemoData = () => {
     const fresh: StoreSnapshot = {
       tenants: INITIAL_TENANTS,
@@ -3361,6 +3951,10 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       clinicSchedules: INITIAL_CLINIC_SCHEDULES,
       specialistSchedules: INITIAL_SPECIALIST_SCHEDULES,
       scheduleExceptions: INITIAL_SCHEDULE_EXCEPTIONS,
+      consultationRooms: INITIAL_CONSULTATION_ROOMS,
+      consultationRoomAssignments: INITIAL_CONSULTATION_ROOM_ASSIGNMENTS,
+      operatingRooms: INITIAL_OPERATING_ROOMS,
+      operatingRoomReservations: INITIAL_OPERATING_ROOM_RESERVATIONS,
       preparations: INITIAL_PREPARATIONS,
       encounters: INITIAL_ENCOUNTERS,
       historyEntries: INITIAL_HISTORY_ENTRIES,
@@ -3390,6 +3984,10 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         clinicSchedules: snapshot.clinicSchedules,
         specialistSchedules: snapshot.specialistSchedules,
         scheduleExceptions: snapshot.scheduleExceptions,
+        consultationRooms: snapshot.consultationRooms,
+        consultationRoomAssignments: snapshot.consultationRoomAssignments,
+        operatingRooms: snapshot.operatingRooms,
+        operatingRoomReservations: snapshot.operatingRoomReservations,
         agendaApiUrl,
         billingApiUrl,
         documentsApiUrl,
@@ -3468,6 +4066,14 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         reviseSpecialistCut,
         confirmSpecialistCut,
         observeSpecialistCut,
+        createConsultationRoom,
+        toggleConsultationRoomActive,
+        createConsultationRoomAssignment,
+        removeConsultationRoomAssignment,
+        createOperatingRoom,
+        toggleOperatingRoomActive,
+        requestOperatingRoomReservation,
+        decideOperatingRoomReservation,
         resetDemoData,
       }}
     >

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { searchLocalMedications } from '../domain/medicationsCatalog.ts'
 import {
   canResolvePrescriptionEncounterUuid,
   createPrescriptionClient,
@@ -168,6 +169,35 @@ describe('prescriptionClient helpers y contrato HTTP', () => {
       }
 
       if (
+        url === 'http://localhost:8086/v1/medications?q=para&limit=10' &&
+        init?.method === 'GET'
+      ) {
+        return new Response(
+          JSON.stringify({
+            total: 1,
+            query: 'para',
+            items: [
+              {
+                id: '95000000-0000-0000-0000-000000000001',
+                code: 'MED-ANALG-001',
+                genericName: 'Paracetamol',
+                commercialName: 'Tempra / Tylenol',
+                presentation: '500 mg tableta',
+                displayName: 'Paracetamol 500 mg tableta',
+                administrationRoute: 'Oral',
+                suggestedDose: '1 tableta',
+                suggestedFrequency: 'Cada 8 horas',
+                suggestedDuration: '5 días',
+                active: true,
+                updatedAtGmt6: '2026-11-01T06:00:00-06:00',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+
+      if (
         url ===
           'http://localhost:8086/v1/prescriptions?recordId=35000000-0000-0000-0000-000000000101&encounterId=40000000-0000-0000-0000-000000000101' &&
         init?.method === 'GET'
@@ -271,6 +301,10 @@ describe('prescriptionClient helpers y contrato HTTP', () => {
     try {
       const client = createPrescriptionClient('http://localhost:8086/')
 
+      const catalog = await client.searchMedications('para', 10)
+      assert.equal(catalog.total, 1)
+      assert.equal(catalog.items[0].code, 'MED-ANALG-001')
+
       const list = await client.listPrescriptions({
         recordId: 'rec-norte-0101',
         encounterId: 'enc-0101-1',
@@ -283,6 +317,7 @@ describe('prescriptionClient helpers y contrato HTTP', () => {
         encounterId: 'enc-0101-1',
         items: [
           {
+            medicationCatalogId: '95000000-0000-0000-0000-000000000027',
             medication: 'Metformina 850 mg',
             dose: '1 tableta',
             frequency: 'Cada 12 horas',
@@ -295,6 +330,10 @@ describe('prescriptionClient helpers y contrato HTTP', () => {
       assert.equal(captured.createBody?.patientId, '30000000-0000-0000-0000-000000000101')
       assert.equal(captured.createBody?.recordId, '35000000-0000-0000-0000-000000000101')
       assert.equal(captured.createBody?.encounterId, '40000000-0000-0000-0000-000000000101')
+      assert.equal(
+        (captured.createBody?.items as Array<Record<string, unknown>>)?.[0]?.medicationCatalogId,
+        '95000000-0000-0000-0000-000000000027',
+      )
 
       const updated = await client.updateDraft(created.id, {
         items: [
@@ -347,5 +386,14 @@ describe('prescriptionClient helpers y contrato HTTP', () => {
         Object.defineProperty(globalThis, 'window', { configurable: true, value: origWindow })
       }
     }
+  })
+
+  it('busca en el catalogo local global ignorando acentos y priorizando prefijos', () => {
+    const losartan = searchLocalMedications('losartan', 5)
+    assert.ok(losartan.length >= 2)
+    assert.equal(losartan[0].genericName, 'Losartán')
+
+    const acido = searchLocalMedications('acido acetil', 5)
+    assert.equal(acido[0]?.code, 'MED-CARD-010')
   })
 })

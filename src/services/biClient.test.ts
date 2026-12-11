@@ -135,6 +135,41 @@ describe('biClient mappers y contrato saas-business-intelligence', () => {
           data: null,
           reason: 'Billing disabled for tenant.',
         },
+        {
+          kpiKey: 'agenda.operating_rooms_usage',
+          status: 'AVAILABLE',
+          evaluatedAtGmt6: '2026-12-03T00:10:00-06:00',
+          data: {
+            totalOperatingRooms: 1,
+            activeOperatingRooms: 1,
+            totalReservations: 2,
+            byStatus: {
+              pendienteConfirmacion: 1,
+              confirmada: 1,
+              rechazada: 0,
+              cancelada: 0,
+              completada: 0,
+            },
+            confirmedHours: 2,
+            pendingHours: 1.5,
+            byRoom: [
+              {
+                operatingRoomId: 'or-1',
+                roomCode: 'QUIR-01',
+                roomName: 'Quirofano Central 1',
+                active: true,
+                totalReservations: 2,
+                confirmedCount: 1,
+                completedCount: 0,
+                pendingCount: 1,
+                rejectedCount: 0,
+                cancelledCount: 0,
+                confirmedHours: 2,
+                utilizationRatePct: 10.5,
+              },
+            ],
+          },
+        },
       ],
     })
 
@@ -149,6 +184,16 @@ describe('biClient mappers y contrato saas-business-intelligence', () => {
     assert.equal(mapped.recordedPayments.data, null)
     assert.equal(mapped.cutsStatus.status, 'NOT_APPLICABLE')
     assert.equal(mapped.cutsStatus.data, null)
+
+    assert.equal(mapped.operatingRoomsUsage.status, 'AVAILABLE')
+    assert.equal(mapped.operatingRoomsUsage.data?.confirmedHours, 2)
+    assert.equal(mapped.operatingRoomsUsage.data?.byRoom[0]?.roomCode, 'QUIR-01')
+
+    const fallbackMapped = mapClinicDashboardDto({
+      evaluatedAtGmt6: '2026-12-03T00:10:00-06:00',
+      indicators: [],
+    })
+    assert.equal(fallbackMapped.operatingRoomsUsage.status, 'UNAVAILABLE')
   })
 
   it('parsea ProblemDetails RFC 7807 de saas-business-intelligence', () => {

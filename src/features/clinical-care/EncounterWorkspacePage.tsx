@@ -19,6 +19,7 @@ import {
   type PrescriptionItemInputDto,
 } from '../../services/prescriptionClient.ts'
 import { PrescriptionHtmlPreviewPanel } from './PrescriptionHtmlPreviewPanel.tsx'
+import { MedicationAutocompleteInput } from './MedicationAutocompleteInput.tsx'
 
 function rxTone(status: Prescription['status']): BadgeTone {
   switch (status) {
@@ -96,6 +97,9 @@ function EncounterWorkspaceInner({
   )
   const [editingExtraItems, setEditingExtraItems] = useState<PrescriptionItem[]>(
     () => initialDraft?.items.slice(1) ?? [],
+  )
+  const [rxCatalogId, setRxCatalogId] = useState<string | null>(
+    () => initialDraft?.items[0]?.medicationCatalogId ?? null,
   )
   const [rxMedication, setRxMedication] = useState(
     () => initialDraft?.items[0]?.medication ?? '',
@@ -358,6 +362,7 @@ function EncounterWorkspaceInner({
     setEditingRxId(rx.id)
     setEditingFirstItemNotes(first?.notes)
     setEditingExtraItems(rx.items.slice(1))
+    setRxCatalogId(first?.medicationCatalogId ?? null)
     setRxMedication(first?.medication ?? '')
     setRxDose(first?.dose ?? '')
     setRxFrequency(first?.frequency ?? '')
@@ -370,6 +375,7 @@ function EncounterWorkspaceInner({
     setEditingRxId(null)
     setEditingFirstItemNotes(undefined)
     setEditingExtraItems([])
+    setRxCatalogId(null)
     setRxMedication('')
     setRxDose('')
     setRxFrequency('')
@@ -380,6 +386,7 @@ function EncounterWorkspaceInner({
   const buildItemsFromForm = (): PrescriptionItem[] => [
     {
       id: 'item-1',
+      medicationCatalogId: rxCatalogId,
       medication: rxMedication.trim(),
       dose: rxDose.trim(),
       frequency: rxFrequency.trim(),
@@ -391,6 +398,7 @@ function EncounterWorkspaceInner({
 
   const toApiInputItems = (items: PrescriptionItem[]): PrescriptionItemInputDto[] =>
     items.map((item) => ({
+      medicationCatalogId: item.medicationCatalogId ?? null,
       medication: item.medication,
       dose: item.dose,
       frequency: item.frequency,
@@ -931,11 +939,20 @@ function EncounterWorkspaceInner({
                     <label htmlFor="rx-med" className="block text-xs font-semibold text-ink">
                       Medicamento y presentación
                     </label>
-                    <input
+                    <MedicationAutocompleteInput
                       id="rx-med"
-                      type="text"
                       value={rxMedication}
-                      onChange={(e) => setRxMedication(e.target.value)}
+                      onChange={(nextVal) => {
+                        setRxMedication(nextVal)
+                        setRxCatalogId(null)
+                      }}
+                      onSelectCatalogItem={(item) => {
+                        setRxCatalogId(item.id)
+                        setRxMedication(item.displayName)
+                        if (!rxDose.trim()) setRxDose(item.suggestedDose)
+                        if (!rxFrequency.trim()) setRxFrequency(item.suggestedFrequency)
+                        if (!rxDuration.trim()) setRxDuration(item.suggestedDuration)
+                      }}
                       className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
                       placeholder="Ej. Metformina 850 mg"
                     />

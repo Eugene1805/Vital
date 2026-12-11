@@ -25,6 +25,7 @@ export function ClinicalLayout({ children }: { children: ReactNode }) {
     { to: '/clinical/records', label: 'Mis expedientes', icon: <FolderIcon className="h-4 w-4" /> },
     { to: '/clinical/open-notes', label: 'Notas abiertas', icon: <FileTextIcon className="h-4 w-4" /> },
     { to: '/clinical/schedule', label: 'Mi disponibilidad', icon: <ClockIcon className="h-4 w-4" /> },
+    { to: '/clinical/resources', label: 'Consultorios y quirófanos', icon: <ClinicIcon className="h-4 w-4" /> },
     { to: '/clinical/my-cuts', label: 'Mis cortes', icon: <ChartBarIcon className="h-4 w-4" /> },
     ...(!integratedProfile
       ? [{ to: '/clinical/workspace', label: 'Espacio clínico', icon: <ClinicIcon className="h-4 w-4" /> }]

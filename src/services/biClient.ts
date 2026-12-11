@@ -8,6 +8,7 @@ import type {
   DocumentConsumptionData,
   KpiEnvelope,
   KpiStatus,
+  OperatingRoomUsageData,
   PlanOccupancyData,
   PlatformKpiKey,
   RecordedPaymentsData,
@@ -64,6 +65,7 @@ export interface BiClinicDashboardResult {
   completedConsultations: KpiEnvelope<ClinicKpiKey, CompletedConsultationsData>
   recordedPayments: KpiEnvelope<ClinicKpiKey, RecordedPaymentsData>
   cutsStatus: KpiEnvelope<ClinicKpiKey, CutsStatusData>
+  operatingRoomsUsage: KpiEnvelope<ClinicKpiKey, OperatingRoomUsageData>
 }
 
 interface RawAppointmentStatusBreakdown {
@@ -299,11 +301,55 @@ export function mapClinicDashboardDto(dto: BiApiDashboardResponseDto): BiClinicD
     }),
   )
 
+  const operatingRoomsUsage = findEnvelope<ClinicKpiKey, OperatingRoomUsageData>(
+    indicators,
+    'agenda.operating_rooms_usage',
+    'OPERATING_ROOM_USAGE',
+    dto.evaluatedAtGmt6,
+    (raw) => {
+      const statusObj = (raw.byStatus ?? {}) as Record<string, unknown>
+      const rawRooms = Array.isArray(raw.byRoom)
+        ? (raw.byRoom as Array<Record<string, unknown>>)
+        : []
+      return {
+        totalOperatingRooms: Number(raw.totalOperatingRooms ?? 0),
+        activeOperatingRooms: Number(raw.activeOperatingRooms ?? 0),
+        totalReservations: Number(raw.totalReservations ?? 0),
+        byStatus: {
+          PENDIENTE_CONFIRMACION: Number(
+            statusObj.pendienteConfirmacion ?? statusObj.PENDIENTE_CONFIRMACION ?? 0,
+          ),
+          CONFIRMADA: Number(statusObj.confirmada ?? statusObj.CONFIRMADA ?? 0),
+          RECHAZADA: Number(statusObj.rechazada ?? statusObj.RECHAZADA ?? 0),
+          CANCELADA: Number(statusObj.cancelada ?? statusObj.CANCELADA ?? 0),
+          COMPLETADA: Number(statusObj.completada ?? statusObj.COMPLETADA ?? 0),
+        },
+        confirmedHours: Number(raw.confirmedHours ?? 0),
+        pendingHours: Number(raw.pendingHours ?? 0),
+        byRoom: rawRooms.map((item) => ({
+          operatingRoomId: String(item.operatingRoomId ?? ''),
+          roomCode: String(item.roomCode ?? ''),
+          roomName: String(item.roomName ?? ''),
+          active: Boolean(item.active),
+          totalReservations: Number(item.totalReservations ?? 0),
+          confirmedCount: Number(item.confirmedCount ?? 0),
+          completedCount: Number(item.completedCount ?? 0),
+          pendingCount: Number(item.pendingCount ?? 0),
+          rejectedCount: Number(item.rejectedCount ?? 0),
+          cancelledCount: Number(item.cancelledCount ?? 0),
+          confirmedHours: Number(item.confirmedHours ?? 0),
+          utilizationRatePct: Number(item.utilizationRatePct ?? 0),
+        })),
+      }
+    },
+  )
+
   return {
     agendaActivity,
     completedConsultations,
     recordedPayments,
     cutsStatus,
+    operatingRoomsUsage,
   }
 }
 

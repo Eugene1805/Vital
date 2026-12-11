@@ -1,6 +1,11 @@
 import { integratedProfile } from './integratedProfile.ts'
 import type {
   AppointmentStatus,
+  ConsultationRoom,
+  ConsultationRoomAssignment,
+  OperatingRoom,
+  OperatingRoomReservation,
+  OperatingRoomReservationStatus,
   PatientAdminRecord,
   ScheduleDayOfWeek,
   ScheduleTimeSlot,
@@ -150,6 +155,45 @@ export interface AgendaMetricsEnvelopeDto {
   evaluatedAtGmt6: string
   periodStartGmt6: string | null
   periodEndGmt6: string | null
+}
+
+export type AgendaConsultationRoomDto = ConsultationRoom
+export type AgendaConsultationRoomAssignmentDto = ConsultationRoomAssignment
+export type AgendaOperatingRoomDto = OperatingRoom
+export type AgendaOperatingRoomReservationDto = OperatingRoomReservation
+
+export interface CreateConsultationRoomPayload {
+  code: string
+  name: string
+  location?: string | null
+}
+
+export interface CreateConsultationRoomAssignmentPayload {
+  consultationRoomId: string
+  specialistId: string
+  specialistName?: string | null
+  startDateGmt6: string
+  endDateGmt6: string
+  dailyStartTime: string
+  dailyEndTime: string
+  daysOfWeek?: ScheduleDayOfWeek[] | null
+  notes?: string | null
+}
+
+export interface CreateOperatingRoomPayload {
+  code: string
+  name: string
+  location?: string | null
+  equipmentNotes?: string | null
+}
+
+export interface CreateOperatingRoomReservationPayload {
+  operatingRoomId: string
+  specialistId?: string | null
+  specialistName?: string | null
+  reservedStartGmt6: string
+  durationMinutes: number
+  purpose: string
 }
 
 /** Mapa determinista BFF entre IDs de pacientes demo locales y UUIDs de saas-agenda (D-AG-05). */
@@ -661,6 +705,197 @@ export function createAgendaClient(baseUrl: string) {
       return requestWithAutoRefresh<AgendaMetricsEnvelopeDto>(
         qs ? `/v1/metrics/platform/activity?${qs}` : '/v1/metrics/platform/activity',
         { method: 'GET' },
+      )
+    },
+
+    listConsultationRooms(includeInactive = false): Promise<AgendaConsultationRoomDto[]> {
+      const qs = includeInactive ? '?includeInactive=true' : ''
+      return requestWithAutoRefresh<AgendaConsultationRoomDto[]>(`/v1/consultation-rooms${qs}`, {
+        method: 'GET',
+      })
+    },
+
+    createConsultationRoom(
+      payload: CreateConsultationRoomPayload,
+    ): Promise<AgendaConsultationRoomDto> {
+      return requestWithAutoRefresh<AgendaConsultationRoomDto>('/v1/consultation-rooms', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    },
+
+    updateConsultationRoom(
+      roomId: string,
+      payload: CreateConsultationRoomPayload,
+    ): Promise<AgendaConsultationRoomDto> {
+      return requestWithAutoRefresh<AgendaConsultationRoomDto>(`/v1/consultation-rooms/${roomId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+    },
+
+    setConsultationRoomStatus(
+      roomId: string,
+      active: boolean,
+    ): Promise<AgendaConsultationRoomDto> {
+      return requestWithAutoRefresh<AgendaConsultationRoomDto>(
+        `/v1/consultation-rooms/${roomId}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ active }),
+        },
+      )
+    },
+
+    listConsultationRoomAssignments(params?: {
+      roomId?: string
+      specialistId?: string
+      includeInactive?: boolean
+    }): Promise<AgendaConsultationRoomAssignmentDto[]> {
+      const search = new URLSearchParams()
+      if (params?.roomId) search.set('roomId', params.roomId)
+      if (params?.specialistId) search.set('specialistId', params.specialistId)
+      if (params?.includeInactive) search.set('includeInactive', 'true')
+      const qs = search.toString()
+      return requestWithAutoRefresh<AgendaConsultationRoomAssignmentDto[]>(
+        qs ? `/v1/consultation-room-assignments?${qs}` : '/v1/consultation-room-assignments',
+        { method: 'GET' },
+      )
+    },
+
+    createConsultationRoomAssignment(
+      payload: CreateConsultationRoomAssignmentPayload,
+    ): Promise<AgendaConsultationRoomAssignmentDto> {
+      return requestWithAutoRefresh<AgendaConsultationRoomAssignmentDto>(
+        '/v1/consultation-room-assignments',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      )
+    },
+
+    deleteConsultationRoomAssignment(assignmentId: string): Promise<void> {
+      return requestWithAutoRefresh<void>(`/v1/consultation-room-assignments/${assignmentId}`, {
+        method: 'DELETE',
+      })
+    },
+
+    listOperatingRooms(includeInactive = false): Promise<AgendaOperatingRoomDto[]> {
+      const qs = includeInactive ? '?includeInactive=true' : ''
+      return requestWithAutoRefresh<AgendaOperatingRoomDto[]>(`/v1/operating-rooms${qs}`, {
+        method: 'GET',
+      })
+    },
+
+    createOperatingRoom(payload: CreateOperatingRoomPayload): Promise<AgendaOperatingRoomDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomDto>('/v1/operating-rooms', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    },
+
+    updateOperatingRoom(
+      roomId: string,
+      payload: CreateOperatingRoomPayload,
+    ): Promise<AgendaOperatingRoomDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomDto>(`/v1/operating-rooms/${roomId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+    },
+
+    setOperatingRoomStatus(roomId: string, active: boolean): Promise<AgendaOperatingRoomDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomDto>(
+        `/v1/operating-rooms/${roomId}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ active }),
+        },
+      )
+    },
+
+    listOperatingRoomReservations(params?: {
+      operatingRoomId?: string
+      specialistId?: string
+      status?: OperatingRoomReservationStatus
+      fromDateGmt6?: string
+      toDateGmt6?: string
+    }): Promise<AgendaOperatingRoomReservationDto[]> {
+      const search = new URLSearchParams()
+      if (params?.operatingRoomId) search.set('operatingRoomId', params.operatingRoomId)
+      if (params?.specialistId) search.set('specialistId', params.specialistId)
+      if (params?.status) search.set('status', params.status)
+      if (params?.fromDateGmt6) search.set('fromDateGmt6', params.fromDateGmt6)
+      if (params?.toDateGmt6) search.set('toDateGmt6', params.toDateGmt6)
+      const qs = search.toString()
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto[]>(
+        qs ? `/v1/operating-room-reservations?${qs}` : '/v1/operating-room-reservations',
+        { method: 'GET' },
+      )
+    },
+
+    createOperatingRoomReservation(
+      payload: CreateOperatingRoomReservationPayload,
+    ): Promise<AgendaOperatingRoomReservationDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto>(
+        '/v1/operating-room-reservations',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      )
+    },
+
+    confirmOperatingRoomReservation(
+      reservationId: string,
+      note?: string,
+    ): Promise<AgendaOperatingRoomReservationDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto>(
+        `/v1/operating-room-reservations/${reservationId}/confirm`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ note: note ?? null }),
+        },
+      )
+    },
+
+    rejectOperatingRoomReservation(
+      reservationId: string,
+      note?: string,
+    ): Promise<AgendaOperatingRoomReservationDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto>(
+        `/v1/operating-room-reservations/${reservationId}/reject`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ note: note ?? null }),
+        },
+      )
+    },
+
+    completeOperatingRoomReservation(
+      reservationId: string,
+      note?: string,
+    ): Promise<AgendaOperatingRoomReservationDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto>(
+        `/v1/operating-room-reservations/${reservationId}/complete`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ note: note ?? null }),
+        },
+      )
+    },
+
+    cancelOperatingRoomReservation(
+      reservationId: string,
+      note?: string,
+    ): Promise<AgendaOperatingRoomReservationDto> {
+      return requestWithAutoRefresh<AgendaOperatingRoomReservationDto>(
+        `/v1/operating-room-reservations/${reservationId}/cancel`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ note: note ?? null }),
+        },
       )
     },
   }

@@ -15,6 +15,9 @@ import type {
   DocumentConsumptionData,
   EncounterChargeSheet,
   KpiEnvelope,
+  OperatingRoom,
+  OperatingRoomReservation,
+  OperatingRoomUsageData,
   PatientAdminRecord,
   PatientPayment,
   PaymentMethod,
@@ -578,6 +581,8 @@ export interface ClinicBiInput {
   encounters: ClinicalEncounter[]
   payments: PatientPayment[]
   cuts: SpecialistCut[]
+  operatingRooms?: OperatingRoom[]
+  operatingRoomReservations?: OperatingRoomReservation[]
   periodStartGmt6: string
   periodEndGmt6: string
   evaluatedAtGmt6: string
@@ -588,8 +593,16 @@ export interface ClinicBiInput {
   }
 }
 
+function computeCapacityDaysForOr(fromDate: string, toDate: string): number {
+  if (!fromDate || !toDate) return 30
+  const startMs = Date.parse(`${fromDate}T00:00:00Z`)
+  const endMs = Date.parse(`${toDate}T00:00:00Z`)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return 30
+  return Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1)
+}
+
 /**
- * CU-16: Los 4 KPI del tenant para AdminClinica en GMT-6.
+ * CU-16: KPIs del tenant para AdminClinica en GMT-6 (incluyendo uso de quirófanos).
  * - Consultas realizadas contabiliza atenciones FINALIZADAS (no notas cerradas ni citas).
  * - Si !tenant.usesBilling, los dos KPI de Billing devuelven NOT_APPLICABLE (CU-16 A2).
  */
@@ -598,6 +611,7 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
   completedConsultations: KpiEnvelope<ClinicKpiKey, CompletedConsultationsData>
   recordedPayments: KpiEnvelope<ClinicKpiKey, RecordedPaymentsData>
   cutsStatus: KpiEnvelope<ClinicKpiKey, CutsStatusData>
+  operatingRoomsUsage: KpiEnvelope<ClinicKpiKey, OperatingRoomUsageData>
 } {
   const {
     tenant,
@@ -605,6 +619,8 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
     encounters,
     payments,
     cuts,
+    operatingRooms = [],
+    operatingRoomReservations = [],
     periodStartGmt6,
     periodEndGmt6,
     evaluatedAtGmt6,
@@ -711,6 +727,70 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
     }
   }
 
+  const tenantRooms = operatingRooms.filter((r) => r.tenantId === tenant.id)
+  const tenantOrRes = operatingRoomReservations.filter(
+    (r) =>
+      r.tenantId === tenant.id &&
+      inGmt6DateRange(r.reservedStartGmt6, periodStartGmt6, periodEndGmt6),
+  )
+  const orByStatus = {
+    PENDIENTE_CONFIRMACION: 0,
+    CONFIRMADA: 0,
+    RECHAZADA: 0,
+    CANCELADA: 0,
+    COMPLETADA: 0,
+  }
+  for (const res of tenantOrRes) {
+    orByStatus[res.status] += 1
+  }
+  const capacityHoursPerRoom = computeCapacityDaysForOr(periodStartGmt6, periodEndGmt6) * 12
+  const confirmedHours =
+    Math.round(
+      (tenantOrRes
+        .filter((r) => r.status === 'CONFIRMADA' || r.status === 'COMPLETADA')
+        .reduce((sum, r) => sum + r.durationMinutes, 0) /
+        60) *
+        100,
+    ) / 100
+  const pendingHours =
+    Math.round(
+      (tenantOrRes
+        .filter((r) => r.status === 'PENDIENTE_CONFIRMACION')
+        .reduce((sum, r) => sum + r.durationMinutes, 0) /
+        60) *
+        100,
+    ) / 100
+  const byRoom = [...tenantRooms]
+    .sort((a, b) => a.code.localeCompare(b.code, 'es'))
+    .map((room) => {
+      const roomRes = tenantOrRes.filter((r) => r.operatingRoomId === room.id)
+      const roomConfirmedHours =
+        Math.round(
+          (roomRes
+            .filter((r) => r.status === 'CONFIRMADA' || r.status === 'COMPLETADA')
+            .reduce((sum, r) => sum + r.durationMinutes, 0) /
+            60) *
+            100,
+        ) / 100
+      return {
+        operatingRoomId: room.id,
+        roomCode: room.code,
+        roomName: room.name,
+        active: room.active,
+        totalReservations: roomRes.length,
+        confirmedCount: roomRes.filter((r) => r.status === 'CONFIRMADA').length,
+        completedCount: roomRes.filter((r) => r.status === 'COMPLETADA').length,
+        pendingCount: roomRes.filter((r) => r.status === 'PENDIENTE_CONFIRMACION').length,
+        rejectedCount: roomRes.filter((r) => r.status === 'RECHAZADA').length,
+        cancelledCount: roomRes.filter((r) => r.status === 'CANCELADA').length,
+        confirmedHours: roomConfirmedHours,
+        utilizationRatePct: Math.min(
+          100,
+          Math.round((roomConfirmedHours / Math.max(1, capacityHoursPerRoom)) * 1000) / 10,
+        ),
+      }
+    })
+
   return {
     agendaActivity: faults?.agenda
       ? {
@@ -742,5 +822,27 @@ export function evaluateClinicKpis(input: ClinicBiInput): {
         },
     recordedPayments,
     cutsStatus,
+    operatingRoomsUsage: faults?.agenda
+      ? {
+          kpiKey: 'OPERATING_ROOM_USAGE',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'No fue posible consultar el uso de quirófanos en este momento.',
+        }
+      : {
+          kpiKey: 'OPERATING_ROOM_USAGE',
+          status: 'AVAILABLE',
+          data: {
+            totalOperatingRooms: tenantRooms.length,
+            activeOperatingRooms: tenantRooms.filter((r) => r.active).length,
+            totalReservations: tenantOrRes.length,
+            byStatus: orByStatus,
+            confirmedHours,
+            pendingHours,
+            byRoom,
+          },
+          evaluatedAtGmt6,
+        },
   }
 }

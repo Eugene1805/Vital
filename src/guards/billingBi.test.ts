@@ -7,6 +7,8 @@ import {
   INITIAL_CHARGE_SHEETS,
   INITIAL_CUTS,
   INITIAL_ENCOUNTERS,
+  INITIAL_OPERATING_ROOM_RESERVATIONS,
+  INITIAL_OPERATING_ROOMS,
   INITIAL_PATIENTS,
   INITIAL_PAYMENTS,
   INITIAL_RECORDS,
@@ -259,6 +261,8 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
       encounters: INITIAL_ENCOUNTERS,
       payments: INITIAL_PAYMENTS,
       cuts: INITIAL_CUTS,
+      operatingRooms: INITIAL_OPERATING_ROOMS,
+      operatingRoomReservations: INITIAL_OPERATING_ROOM_RESERVATIONS,
       periodStartGmt6: '2026-11-01',
       periodEndGmt6: '2026-11-30',
       evaluatedAtGmt6: nowIso,
@@ -269,6 +273,26 @@ describe('Billing opcional y paneles BI de Oleada 4 (CU-20 a CU-23, PC-05, CU-16
     assert.equal(norteKpis.completedConsultations.data?.total, 3)
     assert.equal(norteKpis.recordedPayments.status, 'AVAILABLE')
     assert.equal(norteKpis.recordedPayments.data?.totalMxn, 3000)
+    assert.equal(norteKpis.operatingRoomsUsage.status, 'AVAILABLE')
+    assert.equal(norteKpis.operatingRoomsUsage.data?.totalOperatingRooms, 2)
+    assert.equal(norteKpis.operatingRoomsUsage.data?.totalReservations, 3)
+    assert.equal(norteKpis.operatingRoomsUsage.data?.confirmedHours, 4.5)
+    assert.equal(norteKpis.operatingRoomsUsage.data?.pendingHours, 1.5)
+
+    const faultedAgendaKpis = evaluateClinicKpis({
+      tenant: tenantNorte,
+      appointments: INITIAL_APPOINTMENTS,
+      encounters: INITIAL_ENCOUNTERS,
+      payments: INITIAL_PAYMENTS,
+      cuts: INITIAL_CUTS,
+      operatingRooms: INITIAL_OPERATING_ROOMS,
+      operatingRoomReservations: INITIAL_OPERATING_ROOM_RESERVATIONS,
+      periodStartGmt6: '2026-11-01',
+      periodEndGmt6: '2026-11-30',
+      evaluatedAtGmt6: nowIso,
+      faults: { agenda: true },
+    })
+    assert.equal(faultedAgendaKpis.operatingRoomsUsage.status, 'UNAVAILABLE')
 
     const valleNoBilling: ClinicTenant = { ...tenantValle, usesBilling: false }
     const noBillingKpis = evaluateClinicKpis({

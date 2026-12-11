@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
   CalendarIcon,
   ChartBarIcon,
+  ClinicIcon,
   ClockIcon,
   FileTextIcon,
   FolderIcon,
@@ -23,6 +24,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
           { to: '/admin/patients', label: 'Pacientes', icon: <FolderIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
           { to: '/admin/schedules', label: 'Horarios', icon: <ClockIcon className="h-4 w-4" /> },
+          { to: '/admin/resources', label: 'Consultorios y quirófanos', icon: <ClinicIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
           { to: '/admin/bi', label: 'Indicadores', icon: <ChartBarIcon className="h-4 w-4" /> },
           { to: '/admin/audit', label: 'Bitácora', icon: <FileTextIcon className="h-4 w-4" /> },
@@ -31,6 +33,7 @@ export function AdminClinicLayout({ children }: { children: ReactNode }) {
       : [
           { to: '/admin/workspace', label: 'Mi ámbito', icon: <HomeIcon className="h-4 w-4" /> },
           { to: '/admin/appointments', label: 'Agenda', icon: <CalendarIcon className="h-4 w-4" /> },
+          { to: '/admin/resources', label: 'Consultorios y quirófanos', icon: <ClinicIcon className="h-4 w-4" /> },
           { to: '/admin/patients', label: 'Pacientes', icon: <UsersIcon className="h-4 w-4" /> },
           { to: '/admin/billing', label: 'Cobranza y cortes', icon: <WalletIcon className="h-4 w-4" /> },
         ]

@@ -27,6 +27,7 @@ import type {
   CompletedConsultationsData,
   CutsStatusData,
   KpiEnvelope,
+  OperatingRoomUsageData,
   RecordedPaymentsData,
 } from '../../domain/types.ts'
 import { PAYMENT_METHOD_LABELS, evaluateClinicKpis, formatMxn } from '../../guards/billingBi.ts'
@@ -43,6 +44,7 @@ interface LiveClinicBiState {
   completedConsultations: KpiEnvelope<ClinicKpiKey, CompletedConsultationsData>
   recordedPayments: KpiEnvelope<ClinicKpiKey, RecordedPaymentsData>
   cutsStatus: KpiEnvelope<ClinicKpiKey, CutsStatusData>
+  operatingRoomsUsage: KpiEnvelope<ClinicKpiKey, OperatingRoomUsageData>
   adjustments: BillingAdjustmentDto[]
 }
 
@@ -73,6 +75,13 @@ function unavailableClinicState(key: string, reason: string): LiveClinicBiState 
     },
     cutsStatus: {
       kpiKey: 'CUTS_STATUS',
+      status: 'UNAVAILABLE',
+      data: null,
+      evaluatedAtGmt6,
+      reason,
+    },
+    operatingRoomsUsage: {
+      kpiKey: 'OPERATING_ROOM_USAGE',
       status: 'UNAVAILABLE',
       data: null,
       evaluatedAtGmt6,
@@ -161,6 +170,15 @@ async function fetchLiveClinicBiState(params: {
           reason: 'La información de cortes no está disponible temporalmente.',
         }
       : dashboard.cutsStatus,
+    operatingRoomsUsage: faultAgenda
+      ? {
+          kpiKey: 'OPERATING_ROOM_USAGE',
+          status: 'UNAVAILABLE',
+          data: null,
+          evaluatedAtGmt6,
+          reason: 'La información de quirófanos no está disponible temporalmente.',
+        }
+      : dashboard.operatingRoomsUsage,
     adjustments,
   }
 }
@@ -179,6 +197,8 @@ export function ClinicBiPage() {
     encounters,
     payments,
     cuts,
+    operatingRooms,
+    operatingRoomReservations,
   } = useMockStore()
 
   const [biClient] = useState(() => createBiClient(biApiUrl))
@@ -273,6 +293,8 @@ export function ClinicBiPage() {
     encounters,
     payments,
     cuts,
+    operatingRooms,
+    operatingRoomReservations,
     periodStartGmt6: periodStart,
     periodEndGmt6: periodEnd,
     evaluatedAtGmt6: nowGmt6Iso(),
@@ -642,6 +664,163 @@ export function ClinicBiPage() {
           </ul>
         </section>
       ) : null}
+
+      <SectionCard
+        title="Reporte de uso de quirófanos"
+        description="Ocupación, reservas por estado y horas quirúrgicas acumuladas por sala en el periodo consultado."
+        actions={
+          kpis.operatingRoomsUsage.status === 'AVAILABLE' &&
+          kpis.operatingRoomsUsage.data &&
+          kpis.operatingRoomsUsage.data.byRoom.length > 0 ? (
+            <button
+              type="button"
+              className={BTN_SECONDARY}
+              onClick={() => {
+                const usage = kpis.operatingRoomsUsage.data
+                if (!usage) return
+                const header = [
+                  'Codigo',
+                  'Quirofano',
+                  'Activo',
+                  'TotalReservas',
+                  'Confirmadas',
+                  'Completadas',
+                  'Pendientes',
+                  'Rechazadas',
+                  'Canceladas',
+                  'HorasConfirmadas',
+                  'UtilizacionPct',
+                ].join(',')
+                const rows = usage.byRoom.map((row) =>
+                  [
+                    row.roomCode,
+                    `"${row.roomName.replaceAll('"', '""')}"`,
+                    row.active ? 'Si' : 'No',
+                    row.totalReservations,
+                    row.confirmedCount,
+                    row.completedCount,
+                    row.pendingCount,
+                    row.rejectedCount,
+                    row.cancelledCount,
+                    row.confirmedHours.toFixed(2),
+                    row.utilizationRatePct.toFixed(1),
+                  ].join(','),
+                )
+                const csvContent = `\uFEFF${[header, ...rows].join('\n')}`
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+                const url = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = url
+                link.download = `reporte-uso-quirofanos-${periodStart || 'inicio'}-${periodEnd || 'fin'}.csv`
+                document.body.appendChild(link)
+                link.click()
+                document.body.removeChild(link)
+                URL.revokeObjectURL(url)
+              }}
+            >
+              Exportar reporte CSV
+            </button>
+          ) : undefined
+        }
+      >
+        {kpis.operatingRoomsUsage.status !== 'AVAILABLE' || !kpis.operatingRoomsUsage.data ? (
+          <p className="text-sm text-ink-muted">
+            {kpis.operatingRoomsUsage.reason ??
+              'El reporte de uso de quirófanos no está disponible en este momento.'}
+          </p>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-md border border-divider bg-slate-50 p-3">
+                <p className="text-xs text-ink-muted">Quirófanos activos</p>
+                <p className="mt-1 font-mono text-xl font-bold text-ink">
+                  {kpis.operatingRoomsUsage.data.activeOperatingRooms} /{' '}
+                  {kpis.operatingRoomsUsage.data.totalOperatingRooms}
+                </p>
+              </div>
+              <div className="rounded-md border border-divider bg-slate-50 p-3">
+                <p className="text-xs text-ink-muted">Reservas confirmadas / completadas</p>
+                <p className="mt-1 font-mono text-xl font-bold text-ink">
+                  {kpis.operatingRoomsUsage.data.byStatus.CONFIRMADA +
+                    kpis.operatingRoomsUsage.data.byStatus.COMPLETADA}{' '}
+                  / {kpis.operatingRoomsUsage.data.totalReservations}
+                </p>
+              </div>
+              <div className="rounded-md border border-divider bg-slate-50 p-3">
+                <p className="text-xs text-ink-muted">Horas confirmadas</p>
+                <p className="mt-1 font-mono text-xl font-bold text-ink">
+                  {kpis.operatingRoomsUsage.data.confirmedHours.toFixed(1)} h
+                </p>
+              </div>
+              <div className="rounded-md border border-divider bg-slate-50 p-3">
+                <p className="text-xs text-ink-muted">Pendientes por confirmar</p>
+                <p className="mt-1 font-mono text-xl font-bold text-ink">
+                  {kpis.operatingRoomsUsage.data.byStatus.PENDIENTE_CONFIRMACION} (
+                  {kpis.operatingRoomsUsage.data.pendingHours.toFixed(1)} h)
+                </p>
+              </div>
+            </div>
+
+            <BiHorizontalBarList
+              defaultColor="#0f766e"
+              emptyMessage="No hay quirófanos registrados para evaluar ocupación."
+              items={kpis.operatingRoomsUsage.data.byRoom.map((room) => ({
+                label: `${room.roomCode} (${room.roomName})`,
+                value: room.confirmedHours,
+                formattedValue: `${room.confirmedHours.toFixed(1)} h (${room.utilizationRatePct.toFixed(1)}%)`,
+                color: room.active ? '#0f766e' : '#64748b',
+              }))}
+            />
+
+            {kpis.operatingRoomsUsage.data.byRoom.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="min-w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-divider text-ink-muted">
+                      <th className="px-2 py-2 font-semibold">Código</th>
+                      <th className="px-2 py-2 font-semibold">Quirófano</th>
+                      <th className="px-2 py-2 text-right font-semibold">Reservas</th>
+                      <th className="px-2 py-2 text-right font-semibold">Confirmadas</th>
+                      <th className="px-2 py-2 text-right font-semibold">Completadas</th>
+                      <th className="px-2 py-2 text-right font-semibold">Pendientes</th>
+                      <th className="px-2 py-2 text-right font-semibold">Horas confirmadas</th>
+                      <th className="px-2 py-2 text-right font-semibold">% Utilización</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {kpis.operatingRoomsUsage.data.byRoom.map((row) => (
+                      <tr key={row.operatingRoomId} className="border-b border-divider/60">
+                        <td className="px-2 py-2 font-mono font-semibold text-ink">
+                          {row.roomCode}
+                        </td>
+                        <td className="px-2 py-2 text-ink">{row.roomName}</td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.totalReservations}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.confirmedCount}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.completedCount}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.pendingCount}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.confirmedHours.toFixed(2)}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono tabular-nums">
+                          {row.utilizationRatePct.toFixed(1)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </SectionCard>
     </div>
   )
 }

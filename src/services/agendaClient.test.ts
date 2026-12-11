@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { INITIAL_PATIENTS } from '../mocks/seedData.ts'
 import {
+  createAgendaClient,
   isSameSpecialistBff,
   parseAgendaProblemDetails,
   resolveActiveSpecialistsBff,
@@ -58,5 +59,98 @@ describe('agendaClient helpers y cruce BFF (D-AG-05)', () => {
       isSameSpecialistBff('acc-norte-mendoza', '20000000-0000-0000-0000-000000000003'),
       true,
     )
+  })
+
+  it('envia rutas HTTP correctas para consultorios, turnos, quirofanos y reservas', async () => {
+    const store = new Map<string, string>()
+    store.set(
+      'vital_identity_tokens_v1',
+      JSON.stringify({ accessToken: 'tok-ok', refreshToken: 'ref-1' }),
+    )
+    const origWindow = globalThis.window
+    const origFetch = globalThis.fetch
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => store.get(key) ?? null,
+          setItem: (key: string, val: string) => store.set(key, val),
+          removeItem: (key: string) => store.delete(key),
+        },
+      },
+    })
+
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined
+      calls.push({ method, url, body })
+      return new Response(
+        JSON.stringify(
+          url.endsWith('/v1/consultation-rooms') && method === 'GET'
+            ? []
+            : { id: 'res-1', status: 'CONFIRMADA' },
+        ),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }) as typeof fetch
+
+    try {
+      const client = createAgendaClient('http://localhost:8083')
+      await client.listConsultationRooms()
+      await client.createConsultationRoom({ code: 'CONS-101', name: 'Consultorio 1' })
+      await client.createConsultationRoomAssignment({
+        consultationRoomId: 'room-1',
+        specialistId: 'spec-1',
+        startDateGmt6: '2026-12-10',
+        endDateGmt6: '2027-03-10',
+        dailyStartTime: '07:00',
+        dailyEndTime: '14:00',
+        daysOfWeek: ['MONDAY', 'TUESDAY'],
+      })
+      await client.createOperatingRoom({ code: 'QUIR-01', name: 'Quirofano 1' })
+      await client.createOperatingRoomReservation({
+        operatingRoomId: 'or-1',
+        reservedStartGmt6: '2026-12-12T09:00:00-06:00',
+        durationMinutes: 90,
+        purpose: 'Cateterismo',
+      })
+      await client.confirmOperatingRoomReservation('res-1', 'Sala lista')
+      await client.rejectOperatingRoomReservation('res-1', 'Ocupada')
+      await client.completeOperatingRoomReservation('res-1')
+      await client.cancelOperatingRoomReservation('res-1', 'Reprogramada')
+
+      assert.equal(calls.length, 9)
+      assert.equal(calls[0].url, 'http://localhost:8083/v1/consultation-rooms')
+      assert.equal(calls[1].method, 'POST')
+      assert.equal(calls[2].url, 'http://localhost:8083/v1/consultation-room-assignments')
+      assert.equal(calls[3].url, 'http://localhost:8083/v1/operating-rooms')
+      assert.equal(calls[4].url, 'http://localhost:8083/v1/operating-room-reservations')
+      assert.equal(
+        calls[5].url,
+        'http://localhost:8083/v1/operating-room-reservations/res-1/confirm',
+      )
+      assert.equal(
+        calls[6].url,
+        'http://localhost:8083/v1/operating-room-reservations/res-1/reject',
+      )
+      assert.equal(
+        calls[7].url,
+        'http://localhost:8083/v1/operating-room-reservations/res-1/complete',
+      )
+      assert.equal(
+        calls[8].url,
+        'http://localhost:8083/v1/operating-room-reservations/res-1/cancel',
+      )
+    } finally {
+      globalThis.fetch = origFetch
+      if (origWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window
+      } else {
+        Object.defineProperty(globalThis, 'window', { configurable: true, value: origWindow })
+      }
+    }
   })
 })
